@@ -1,43 +1,50 @@
 import SpriteKit
 
 final class KeeperNode: SKNode {
-    private let coreDiamond: SKShapeNode
-    private let keeperBody: SKShapeNode
+    private let coreVisual: SKNode
+    private let keeperVisual: SKNode
     private let pulseAura: SKShapeNode
 
     override init() {
-        // Radiant Golden Prisma Core Aura
         pulseAura = SKShapeNode(circleOfRadius: 34)
         pulseAura.fillColor = GamePalette.solarGold.withAlphaComponent(0.12)
         pulseAura.strokeColor = GamePalette.solarGold.withAlphaComponent(0.45)
         pulseAura.lineWidth = 1.5
 
-        // Central Golden Crystal Core
-        let diamondPath = CGMutablePath()
-        diamondPath.move(to: CGPoint(x: 0, y: 20))
-        diamondPath.addLine(to: CGPoint(x: 13, y: 0))
-        diamondPath.addLine(to: CGPoint(x: 0, y: -20))
-        diamondPath.addLine(to: CGPoint(x: -13, y: 0))
-        diamondPath.closeSubpath()
+        if let customCore = SpriteFactory.makeSprite(.prismaCore, targetSize: CGSize(width: 44, height: 44)) {
+            coreVisual = customCore
+        } else {
+            let diamondPath = CGMutablePath()
+            diamondPath.move(to: CGPoint(x: 0, y: 20))
+            diamondPath.addLine(to: CGPoint(x: 13, y: 0))
+            diamondPath.addLine(to: CGPoint(x: 0, y: -20))
+            diamondPath.addLine(to: CGPoint(x: -13, y: 0))
+            diamondPath.closeSubpath()
 
-        coreDiamond = SKShapeNode(path: diamondPath)
-        coreDiamond.fillColor = GamePalette.solarGold
-        coreDiamond.strokeColor = .white
-        coreDiamond.lineWidth = 1.5
-        coreDiamond.glowWidth = 4.0
+            let diamond = SKShapeNode(path: diamondPath)
+            diamond.fillColor = GamePalette.solarGold
+            diamond.strokeColor = .white
+            diamond.lineWidth = 1.5
+            diamond.glowWidth = 4.0
+            coreVisual = diamond
+        }
 
-        // The Keeper Silhouette
-        keeperBody = SKShapeNode(circleOfRadius: 11)
-        keeperBody.fillColor = GamePalette.cyanElectric
-        keeperBody.strokeColor = .white
-        keeperBody.lineWidth = 2.0
-        keeperBody.position = CGPoint(x: 0, y: 18)
+        if let customKeeper = SpriteFactory.makeSprite(.keeper, targetSize: CGSize(width: 34, height: 34)) {
+            keeperVisual = customKeeper
+        } else {
+            let body = SKShapeNode(circleOfRadius: 11)
+            body.fillColor = GamePalette.cyanElectric
+            body.strokeColor = .white
+            body.lineWidth = 2.0
+            keeperVisual = body
+        }
+        keeperVisual.position = CGPoint(x: 0, y: 20)
 
         super.init()
 
         addChild(pulseAura)
-        addChild(coreDiamond)
-        addChild(keeperBody)
+        addChild(coreVisual)
+        addChild(keeperVisual)
 
         let breathe = SKAction.sequence([
             SKAction.scale(to: 1.08, duration: 1.1),
@@ -52,7 +59,12 @@ final class KeeperNode: SKNode {
 
     func aimToward(_ targetPoint: CGPoint) {
         let angle = atan2(targetPoint.y - position.y, targetPoint.x - position.x)
-        keeperBody.position = CGPoint(x: cos(angle) * 20.0, y: sin(angle) * 20.0)
+        keeperVisual.position = CGPoint(x: cos(angle) * 20.0, y: sin(angle) * 20.0)
+        keeperVisual.zRotation = angle
+    }
+
+    func keeperWorldPosition() -> CGPoint {
+        return CGPoint(x: position.x + keeperVisual.position.x, y: position.y + keeperVisual.position.y)
     }
 
     func triggerPulseVFX() {

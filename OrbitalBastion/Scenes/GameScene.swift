@@ -1,8 +1,12 @@
 import SpriteKit
+import UIKit
 
 final class GameScene: SKScene {
     private var orbitalRing: OrbitalRingNode!
     private var keeper: KeeperNode!
+
+    private var enemies: [EnemyNode] = []
+    private var projectiles: [ProjectileNode] = []
 
     // Game State
     private var coreHP: Int = 100
@@ -12,7 +16,13 @@ final class GameScene: SKScene {
     private var playerLevel: Int = 1
     private var currentEXP: Int = 0
     private var expToNextLevel: Int = 100
-    private var pulseCharge: CGFloat = 100.0 // 0..100
+    private var pulseCharge: CGFloat = 100.0
+
+    // Combat Timers
+    private var keeperFireTimer: TimeInterval = 0.0
+    private var waveSpawnTimer: TimeInterval = 0.0
+    private var enemiesRemainingToSpawn: Int = 12
+    private var waveClearDelayTimer: TimeInterval = 0.0
 
     // HUD Nodes
     private var hpLabel: SKLabelNode!
@@ -27,6 +37,10 @@ final class GameScene: SKScene {
     private var isDraggingRing: Bool = false
     private var previousTouchAngle: CGFloat = 0.0
     private var lastTouchTimestamp: TimeInterval = 0.0
+    private var lastFrameTime: TimeInterval = 0.0
+
+    private let lightHaptic = UIImpactFeedbackGenerator(style: .light)
+    private let heavyHaptic = UIImpactFeedbackGenerator(style: .heavy)
 
     override func didMove(to view: SKView) {
         backgroundColor = GamePalette.bgObsidian
@@ -36,10 +50,10 @@ final class GameScene: SKScene {
         buildCoreAndRing()
         buildHUD()
         buildBottomGestureGuide()
+        setupWave(1)
     }
 
     private func buildArenaBackdrop() {
-        // Concentric Radar Rings & 8-Direction Enemy Approach Lanes
         let radii: [CGFloat] = [112, 185, 260, 340]
         for r in radii {
             let circle = SKShapeNode(circleOfRadius: r)
@@ -112,7 +126,6 @@ final class GameScene: SKScene {
         levelLabel.zPosition = 55
         addChild(levelLabel)
 
-        // EXP Progress Bar
         let barBg = SKShapeNode(rectOf: CGSize(width: 74, height: 6), cornerRadius: 3)
         barBg.position = CGPoint(x: size.width - 65, y: hudY - 8)
         barBg.fillColor = GamePalette.ringMetal
@@ -124,7 +137,7 @@ final class GameScene: SKScene {
         expFillBar.position = barBg.position
         expFillBar.fillColor = GamePalette.cyanElectric
         expFillBar.strokeColor = .clear
-        expFillBar.xScale = 0.15
+        expFillBar.xScale = 0.05
         expFillBar.zPosition = 56
         addChild(expFillBar)
     }
@@ -140,7 +153,6 @@ final class GameScene: SKScene {
         guideText.zPosition = 40
         addChild(guideText)
 
-        // Single Center Overdrive Pulse Button
         pulseButton = SKShapeNode(rectOf: CGSize(width: 210, height: 42), cornerRadius: 21)
         pulseButton.name = "pulse_button"
         pulseButton.position = CGPoint(x: size.width * 0.5, y: bottomY)
@@ -160,18 +172,41 @@ final class GameScene: SKScene {
         addChild(pulseLabel)
     }
 
-    // MARK: - One-Thumb Polar Touch Controls
+    // MARK: - Wave Setup & Spawning
+    private func setupWave(_ wave: Int) {
+        currentWave = wave
+        waveLabel.text = String(format: "WAVE %02d / %02d", currentWave, totalWaves)
+        enemiesRemainingToSpawn = (wave == 5) ? 10 : (10 + wave * 3)
+        waveSpawnTimer = 0.8
+
+        if wave == 5 {
+            spawnEnemy(type: .boss)
+        }
+    }
+
+    private func spawnEnemy(type: EnemyType) {
+        let angle = CGFloat.random(in: 0..<(2 * .pi))
+        let spawnRadius = max(size.width, size.height) * 0.56
+        let enemy = EnemyNode(type: type, waveScale: 1.0 + CGFloat(currentWave - 1) * 0.18)
+        enemy.position = CGPoint(
+            x: arenaCenter.x + cos(angle) * spawnRadius,
+            y: arenaCenter.y + sin(angle) * spawnRadius
+        )
+        enemy.zPosition = 15
+        enemies.append(enemy)
+        addChild(enemy)
+    }
+
+    // MARK: - Touch Controls
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
         let location = touch.location(in: self)
 
-        // Check Overdrive Pulse Tap
         if pulseButton.contains(location) && pulseCharge >= 100.0 {
             triggerOverdrivePulse()
             return
         }
 
-        // Start Polar Ring Rotation
         isDraggingRing = true
         orbitalRing.angularVelocity = 0.0
         previousTouchAngle = atan2(location.y - arenaCenter.y, location.x - arenaCenter.x)
@@ -203,30 +238,353 @@ final class GameScene: SKScene {
     private func triggerOverdrivePulse() {
         pulseCharge = 0.0
         keeper.triggerPulseVFX()
+        heavyHaptic.impactOccurred()
+
         pulseButton.strokeColor = GamePalette.ringMetal
         pulseLabel.text = "CHARGING PULSE..."
         pulseLabel.fontColor = .gray
 
-        // Demo preview: mount next turret type on each pulse during Sesi 1 testing
-        let demoPool: [RingAttachmentType] = [.goldenLaser, .cyanFrost, .rapidGatling, .deflectorShield]
-        if let pick = demoPool.randomElement() {
-            orbitalRing.mountOrUpgrade(pick)
+        // Knockback & damage all enemies within 230px of the Core
+        for enemy in enemies where !enemy.isDead {
+            let dx = enemy.position.x - arenaCenter.x
+            let dy = enemy.position.y - arenaCenter.y
+            let dist = hypot(dx, dy)
+            if dist < 240.0 && dist > 1.0 {
+                enemy.position.x += (dx / dist) * 75.0
+                enemy.position.y += (dy / dist) * 75.0
+                enemy.applyChill(duration: 2.0)
+                _ = enemy.takeDamage(35, allowShatter: true)
+            }
         }
     }
 
+    // MARK: - Main Update Loop
     override func update(_ currentTime: TimeInterval) {
-        let dt: TimeInterval = 1.0 / 60.0
+        let dt = lastFrameTime == 0 ? (1.0 / 60.0) : min(0.05, currentTime - lastFrameTime)
+        lastFrameTime = currentTime
+
         if !isDraggingRing {
             orbitalRing.updateInertia(dt: dt)
         }
 
         if pulseCharge < 100.0 {
-            pulseCharge = min(100.0, pulseCharge + 18.0 * CGFloat(dt))
+            pulseCharge = min(100.0, pulseCharge + 10.0 * CGFloat(dt))
             if pulseCharge >= 100.0 {
                 pulseButton.strokeColor = GamePalette.cyanElectric
                 pulseLabel.text = "OVERDRIVE PULSE READY"
                 pulseLabel.fontColor = GamePalette.cyanElectric
             }
         }
+
+        updateWaveSpawner(dt: dt)
+        updateKeeperCombat(dt: dt)
+        updateRingTurretsCombat(dt: dt)
+        updateProjectiles(dt: dt)
+        updateEnemies(dt: dt)
+        cleanupDeadEntities()
+    }
+
+    private func updateWaveSpawner(dt: TimeInterval) {
+        if enemiesRemainingToSpawn > 0 {
+            waveSpawnTimer -= dt
+            if waveSpawnTimer <= 0 {
+                enemiesRemainingToSpawn -= 1
+                waveSpawnTimer = max(0.65, 1.55 - Double(currentWave) * 0.15)
+
+                let roll = Int.random(in: 1...100)
+                if currentWave >= 3 && roll <= 22 {
+                    spawnEnemy(type: .golem)
+                } else if currentWave >= 2 && roll <= 48 {
+                    spawnEnemy(type: .sniper)
+                } else {
+                    spawnEnemy(type: .swarmer)
+                }
+            }
+        } else if enemies.isEmpty {
+            waveClearDelayTimer += dt
+            if waveClearDelayTimer >= 1.5 {
+                waveClearDelayTimer = 0.0
+                let nextWave = (currentWave < totalWaves) ? currentWave + 1 : 1
+                setupWave(nextWave)
+            }
+        }
+    }
+
+    private func updateKeeperCombat(dt: TimeInterval) {
+        keeperFireTimer -= dt
+        guard let nearest = enemies.min(by: {
+            hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) <
+            hypot($1.position.x - arenaCenter.x, $1.position.y - arenaCenter.y)
+        }) else { return }
+
+        keeper.aimToward(nearest.position)
+
+        if keeperFireTimer <= 0 {
+            keeperFireTimer = 0.52
+            let origin = keeper.keeperWorldPosition()
+            let angle = atan2(nearest.position.y - origin.y, nearest.position.x - origin.x)
+            let speed: CGFloat = 460.0
+            let bolt = ProjectileNode(
+                position: origin,
+                velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
+                damage: 16,
+                fromPlayer: true,
+                color: GamePalette.cyanElectric,
+                radius: 4.5
+            )
+            bolt.zPosition = 20
+            projectiles.append(bolt)
+            addChild(bolt)
+        }
+    }
+
+    private func updateRingTurretsCombat(dt: TimeInterval) {
+        for i in orbitalRing.sockets.indices {
+            guard let type = orbitalRing.sockets[i].attachment, type != .deflectorShield else { continue }
+            guard orbitalRing.tickSocketCooldown(at: i, dt: dt) else { continue }
+
+            let muzzlePos = orbitalRing.socketWorldPosition(i)
+            let fireAngle = orbitalRing.worldAngleForSocket(i)
+            let tierMultiplier = 1.0 + CGFloat(orbitalRing.sockets[i].tier - 1) * 0.30
+
+            switch type {
+            case .rapidGatling:
+                let speed: CGFloat = 540.0
+                let proj = ProjectileNode(
+                    position: muzzlePos,
+                    velocity: CGVector(dx: cos(fireAngle) * speed, dy: sin(fireAngle) * speed),
+                    damage: 14 * tierMultiplier,
+                    fromPlayer: true,
+                    color: .orange,
+                    radius: 4.0
+                )
+                proj.zPosition = 20
+                projectiles.append(proj)
+                addChild(proj)
+
+            case .goldenLaser:
+                firePiercingLaserBeam(from: muzzlePos, angle: fireAngle, damage: 44 * tierMultiplier)
+
+            case .cyanFrost:
+                fireFrostConePulse(from: muzzlePos, angle: fireAngle, damage: 12 * tierMultiplier)
+
+            case .deflectorShield:
+                break
+            }
+        }
+    }
+
+    private func firePiercingLaserBeam(from origin: CGPoint, angle: CGFloat, damage: CGFloat) {
+        let range: CGFloat = 290.0
+        let endPoint = CGPoint(x: origin.x + cos(angle) * range, y: origin.y + sin(angle) * range)
+
+        let path = CGMutablePath()
+        path.move(to: origin)
+        path.addLine(to: endPoint)
+        let beam = SKShapeNode(path: path)
+        beam.strokeColor = GamePalette.solarGold
+        beam.lineWidth = 4.5
+        beam.glowWidth = 5.0
+        beam.zPosition = 25
+        addChild(beam)
+        beam.run(SKAction.sequence([SKAction.fadeOut(withDuration: 0.14), SKAction.removeFromParent()]))
+
+        let dirX = cos(angle)
+        let dirY = sin(angle)
+        for enemy in enemies where !enemy.isDead {
+            let toEnemyX = enemy.position.x - origin.x
+            let toEnemyY = enemy.position.y - origin.y
+            let along = toEnemyX * dirX + toEnemyY * dirY
+            if along >= 0 && along <= range {
+                let perp = abs(toEnemyX * (-dirY) + toEnemyY * dirX)
+                if perp <= enemy.collisionRadius + 10.0 {
+                    let result = enemy.takeDamage(damage, allowShatter: true)
+                    if result.shattered {
+                        spawnFloatingTag("SHATTER CRIT!", at: enemy.position, color: GamePalette.solarGold)
+                    }
+                }
+            }
+        }
+    }
+
+    private func fireFrostConePulse(from origin: CGPoint, angle: CGFloat, damage: CGFloat) {
+        let coneRange: CGFloat = 165.0
+        let halfConeAngle: CGFloat = 0.42 // ~24 degrees each side
+
+        let wave = SKShapeNode(circleOfRadius: 10)
+        wave.position = origin
+        wave.strokeColor = GamePalette.frostIce
+        wave.fillColor = GamePalette.frostIce.withAlphaComponent(0.18)
+        wave.zPosition = 22
+        addChild(wave)
+        wave.run(SKAction.sequence([
+            SKAction.group([SKAction.scale(to: 4.5, duration: 0.22), SKAction.fadeOut(withDuration: 0.22)]),
+            SKAction.removeFromParent()
+        ]))
+
+        for enemy in enemies where !enemy.isDead {
+            let dx = enemy.position.x - origin.x
+            let dy = enemy.position.y - origin.y
+            let dist = hypot(dx, dy)
+            if dist <= coneRange + enemy.collisionRadius {
+                let enemyAngle = atan2(dy, dx)
+                let diff = atan2(sin(enemyAngle - angle), cos(enemyAngle - angle))
+                if abs(diff) <= halfConeAngle {
+                    enemy.applyChill(duration: 2.8)
+                    _ = enemy.takeDamage(damage, allowShatter: false)
+                }
+            }
+        }
+    }
+
+    private func updateProjectiles(dt: TimeInterval) {
+        for proj in projectiles where proj.lifeTimer > 0 {
+            proj.update(dt: dt)
+
+            if proj.fromPlayer {
+                for enemy in enemies where !enemy.isDead {
+                    if hypot(proj.position.x - enemy.position.x, proj.position.y - enemy.position.y) <= enemy.collisionRadius + 6.0 {
+                        let result = enemy.takeDamage(proj.damage, allowShatter: true)
+                        if result.shattered {
+                            spawnFloatingTag("SHATTER!", at: enemy.position, color: GamePalette.frostIce)
+                        }
+                        if proj.remainingPierces > 0 {
+                            proj.remainingPierces -= 1
+                        } else {
+                            proj.lifeTimer = 0
+                        }
+                        break
+                    }
+                }
+            } else {
+                // Enemy projectile approaching ring -> check Deflector Shield Parry!
+                let distFromCenter = hypot(proj.position.x - arenaCenter.x, proj.position.y - arenaCenter.y)
+                if distFromCenter <= orbitalRing.ringRadius + 24.0 && distFromCenter >= orbitalRing.ringRadius - 12.0 {
+                    let incomingAngle = atan2(proj.position.y - arenaCenter.y, proj.position.x - arenaCenter.x)
+                    if orbitalRing.isAngleProtectedByShield(incomingAngle) {
+                        let targetPos = enemies.first(where: { !$0.isDead })?.position ?? CGPoint(
+                            x: arenaCenter.x + cos(incomingAngle) * 400,
+                            y: arenaCenter.y + sin(incomingAngle) * 400
+                        )
+                        proj.deflectToward(targetPos)
+                        pulseCharge = min(100.0, pulseCharge + 22.0)
+                        lightHaptic.impactOccurred()
+                        spawnFloatingTag("PARRY!", at: proj.position, color: GamePalette.cyanElectric)
+                    }
+                } else if distFromCenter <= 34.0 {
+                    applyCoreDamage(10)
+                    proj.lifeTimer = 0
+                }
+            }
+        }
+    }
+
+    private func updateEnemies(dt: TimeInterval) {
+        for enemy in enemies where !enemy.isDead {
+            enemy.updateMovement(dt: dt, targetCenter: arenaCenter)
+
+            // Sniper Ranged Attack
+            if enemy.type == .sniper {
+                enemy.shootCooldown -= dt
+                if enemy.shootCooldown <= 0 {
+                    enemy.shootCooldown = 2.6
+                    let angle = atan2(arenaCenter.y - enemy.position.y, arenaCenter.x - enemy.position.x)
+                    let speed: CGFloat = 230.0
+                    let shot = ProjectileNode(
+                        position: enemy.position,
+                        velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
+                        damage: 12,
+                        fromPlayer: false,
+                        color: GamePalette.crimsonAlert,
+                        radius: 5.5
+                    )
+                    shot.zPosition = 20
+                    projectiles.append(shot)
+                    addChild(shot)
+                }
+            }
+
+            // Enemy reaching the Orbital Ring -> check Deflector Shield Knockback vs Core Breach
+            let distFromCenter = hypot(enemy.position.x - arenaCenter.x, enemy.position.y - arenaCenter.y)
+            if distFromCenter <= orbitalRing.ringRadius + enemy.collisionRadius {
+                let approachAngle = atan2(enemy.position.y - arenaCenter.y, enemy.position.x - arenaCenter.x)
+                if orbitalRing.isAngleProtectedByShield(approachAngle) && enemy.type != .boss {
+                    // Shield bash knocks back enemy and deals minor kinetic damage
+                    enemy.position.x += cos(approachAngle) * 65.0
+                    enemy.position.y += sin(approachAngle) * 65.0
+                    _ = enemy.takeDamage(12, allowShatter: true)
+                    lightHaptic.impactOccurred()
+                    spawnFloatingTag("BLOCKED", at: enemy.position, color: GamePalette.cyanElectric)
+                } else if distFromCenter <= 42.0 {
+                    applyCoreDamage(enemy.coreDamage)
+                    enemy.currentHP = 0
+                }
+            }
+        }
+    }
+
+    private func cleanupDeadEntities() {
+        for enemy in enemies where enemy.isDead {
+            if enemy.parent != nil {
+                gainEXP(enemy.expReward)
+                enemy.removeFromParent()
+            }
+        }
+        enemies.removeAll { $0.isDead }
+
+        for proj in projectiles where proj.lifeTimer <= 0 {
+            proj.removeFromParent()
+        }
+        projectiles.removeAll { $0.lifeTimer <= 0 }
+    }
+
+    private func gainEXP(_ amount: Int) {
+        currentEXP += amount
+        while currentEXP >= expToNextLevel {
+            currentEXP -= expToNextLevel
+            playerLevel += 1
+            expToNextLevel = Int(Double(expToNextLevel) * 1.25)
+            levelLabel.text = "LVL \(playerLevel)"
+
+            // Auto-mount/upgrade a random attachment for Sesi 2 testing (will be replaced by 3-Card Draft in Sesi 3!)
+            let pool: [RingAttachmentType] = [.goldenLaser, .cyanFrost, .rapidGatling, .deflectorShield]
+            if let pick = pool.randomElement() {
+                orbitalRing.mountOrUpgrade(pick)
+                spawnFloatingTag("LVL \(playerLevel): +\(pick.rawValue.uppercased())", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 60), color: GamePalette.solarGold)
+            }
+        }
+        expFillBar.xScale = max(0.05, CGFloat(currentEXP) / CGFloat(expToNextLevel))
+    }
+
+    private func applyCoreDamage(_ dmg: Int) {
+        coreHP = max(0, coreHP - dmg)
+        hpLabel.text = "♥ \(coreHP)%"
+        heavyHaptic.impactOccurred()
+
+        if coreHP <= 0 {
+            coreHP = maxCoreHP
+            hpLabel.text = "♥ 100%"
+            for e in enemies { e.removeFromParent() }
+            enemies.removeAll()
+            setupWave(1)
+        }
+    }
+
+    private func spawnFloatingTag(_ text: String, at pos: CGPoint, color: SKColor) {
+        let label = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        label.text = text
+        label.fontSize = 11
+        label.fontColor = color
+        label.position = pos
+        label.zPosition = 60
+        addChild(label)
+
+        label.run(SKAction.sequence([
+            SKAction.group([
+                SKAction.moveBy(x: 0, y: 24, duration: 0.55),
+                SKAction.fadeOut(withDuration: 0.55)
+            ]),
+            SKAction.removeFromParent()
+        ]))
     }
 }
