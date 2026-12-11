@@ -171,40 +171,32 @@ final class OrbitalRingNode: SKNode {
         container.zRotation = angle
 
         if type == .deflectorShield {
-            let arcRadius: CGFloat = 18.0
-            let effectiveHalfArc = shieldArcHalfWidth + CGFloat(tier - 1) * 0.12
-            let shieldPath = CGMutablePath()
-            shieldPath.addArc(
-                center: CGPoint(x: -ringRadius + arcRadius, y: 0),
-                radius: ringRadius + 10.0,
-                startAngle: -effectiveHalfArc,
-                endAngle: effectiveHalfArc,
-                clockwise: false
-            )
-            let arcNode = SKShapeNode(path: shieldPath)
-            arcNode.strokeColor = tier >= 3 ? GamePalette.solarGold : GamePalette.cyanElectric
-            arcNode.lineWidth = 4.5 + CGFloat(tier) * 1.2
-            arcNode.glowWidth = 4.0
-            container.addChild(arcNode)
-        } else {
-            let targetDim = CGFloat(28 + tier * 3)
-            let targetSize = CGSize(width: targetDim, height: targetDim)
-            let optionalSprite: SKSpriteNode?
-
-            switch type {
-            case .rapidGatling:    optionalSprite = SpriteFactory.makeSprite(.turretGatling, targetSize: targetSize)
-            case .goldenLaser:     optionalSprite = SpriteFactory.makeSprite(.turretLaser, targetSize: targetSize)
-            case .cyanFrost:       optionalSprite = SpriteFactory.makeSprite(.turretFrost, targetSize: targetSize)
-            case .deflectorShield: optionalSprite = nil
-            }
-
-            if let sprite = optionalSprite {
-                if tier >= 3 {
-                    sprite.color = GamePalette.solarGold
-                    sprite.colorBlendFactor = 0.25
-                }
-                container.addChild(sprite)
-            } else {
+                    let effectiveHalfArc = shieldArcHalfWidth + CGFloat(tier - 1) * 0.12
+                    let arcHeight = (ringRadius + 10.0) * effectiveHalfArc * 2.0
+                    if let shieldSprite = SpriteFactory.makeSprite(.deflectorShield, targetSize: CGSize(width: 24 + CGFloat(tier * 3), height: max(56, arcHeight))) {
+                        shieldSprite.position = CGPoint(x: 10, y: 0)
+                        if tier >= 3 {
+                            shieldSprite.color = GamePalette.solarGold
+                            shieldSprite.colorBlendFactor = 0.25
+                        }
+                        container.addChild(shieldSprite)
+                    } else {
+                        let arcRadius: CGFloat = 18.0
+                        let shieldPath = CGMutablePath()
+                        shieldPath.addArc(
+                            center: CGPoint(x: -ringRadius + arcRadius, y: 0),
+                            radius: ringRadius + 10.0,
+                            startAngle: -effectiveHalfArc,
+                            endAngle: effectiveHalfArc,
+                            clockwise: false
+                        )
+                        let arcNode = SKShapeNode(path: shieldPath)
+                        arcNode.strokeColor = tier >= 3 ? GamePalette.solarGold : GamePalette.cyanElectric
+                        arcNode.lineWidth = 4.5 + CGFloat(tier) * 1.2
+                        arcNode.glowWidth = 4.0
+                        container.addChild(arcNode)
+                    }
+                } else {
                 let baseSize = CGSize(width: 18 + CGFloat(tier * 2), height: 14 + CGFloat(tier * 2))
                 let turretBody = SKShapeNode(rectOf: baseSize, cornerRadius: 4)
                 turretBody.fillColor = type.accentColor
@@ -233,6 +225,13 @@ final class OrbitalRingNode: SKNode {
         addChild(container)
         sockets[index].visualNode = container
     }
+    
+    func currentTier(for type: SocketAttachmentType) -> Int {
+            if let match = sockets.first(where: { $0.attachment == type && $0.tier < 3 }) {
+                return match.tier
+            }
+            return sockets.filter { $0.attachment == type }.map { $0.tier }.max() ?? 0
+        }
 
     // MARK: - Rotation, Inertia & Frost Nova Spin
     @discardableResult

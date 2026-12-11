@@ -97,31 +97,40 @@ final class SaveManager {
     var bonusEXPMultiplier: Double { 1.0 + Double(metaLevel(for: .expCatalyst)) * 0.10 }
 
     @discardableResult
-    func recordStageClear(stageId: Int, remainingHPPercent: Int, score: Int, kills: Int) -> Int {
-        let earnedShards = max(25, score / 8 + 40)
-        defaults.set(aetherShards + earnedShards, forKey: Keys.aetherShards)
-        recordRunStatsInternal(score: score, kills: kills)
+        func recordStageClear(stageId: Int, remainingHPPercent: Int, score: Int, kills: Int) -> Int {
+            let stars = remainingHPPercent >= 80 ? 3 : (remainingHPPercent >= 45 ? 2 : 1)
+            let prevStars = bestStarsByStage[stageId] ?? 0
+            if stars > prevStars {
+                bestStarsByStage[stageId] = stars
+            }
 
-        let earnedStars = remainingHPPercent >= 80 ? 3 : (remainingHPPercent >= 45 ? 2 : 1)
-        let prevStars = starsForStage(stageId)
-        if earnedStars > prevStars {
-            defaults.set(earnedStars, forKey: "ob_stage_stars_\(stageId)")
+            if stageId >= highestUnlockedStage && stageId < StageCatalog.stages.count {
+                highestUnlockedStage = stageId + 1
+            }
+
+            totalKills += kills
+            if score > bestScore { bestScore = score }
+
+            // Rebalanced Shard Economy (Lebih menantang untuk Workshop progression)
+            let baseReward = 15 + (stageId * 8)
+            let starBonus = (stars > prevStars) ? (stars - prevStars) * 10 : 4
+            let killBonus = kills / 12
+            let earned = baseReward + starBonus + killBonus
+
+            prismaShards += earned
+            save()
+            return earned
         }
 
-        let nextStage = stageId + 1
-        if nextStage > unlockedStageCount {
-            defaults.set(nextStage, forKey: Keys.unlockedStage)
+        @discardableResult
+        func recordRunStats(score: Int, kills: Int) -> Int {
+            totalKills += kills
+            if score > bestScore { bestScore = score }
+            let consolation = max(3, kills / 15)
+            prismaShards += consolation
+            save()
+            return consolation
         }
-        return earnedShards
-    }
-
-    @discardableResult
-    func recordRunStats(score: Int, kills: Int) -> Int {
-        let earnedShards = max(10, score / 10)
-        defaults.set(aetherShards + earnedShards, forKey: Keys.aetherShards)
-        recordRunStatsInternal(score: score, kills: kills)
-        return earnedShards
-    }
 
     private func recordRunStatsInternal(score: Int, kills: Int) {
         if score > bestScore {
