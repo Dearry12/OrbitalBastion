@@ -131,7 +131,7 @@ final class LevelUpOverlayNode: SKNode {
             cardBox.addChild(titleLabel)
 
             let descLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
-            descLabel.text = card.subtitle
+            descLabel.text = card.description
             descLabel.fontSize = 9.8
             descLabel.fontColor = SKColor(white: 0.80, alpha: 1.0)
             descLabel.numberOfLines = 4

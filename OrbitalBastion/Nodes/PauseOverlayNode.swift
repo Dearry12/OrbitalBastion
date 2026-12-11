@@ -1,14 +1,11 @@
 import SpriteKit
-
-struct AcquiredUpgradeEntry {
-    let card: UpgradeCard
-    var count: Int
-}
+import UIKit
 
 final class PauseOverlayNode: SKNode {
     private var resumeButton: SKShapeNode!
     private var restartButton: SKShapeNode!
     private var menuButton: SKShapeNode!
+    private let panel: SKShapeNode
 
     var onResume: (() -> Void)?
     var onRestart: (() -> Void)?
@@ -21,184 +18,283 @@ final class PauseOverlayNode: SKNode {
         statsSummary: String,
         acquiredUpgrades: [AcquiredUpgradeEntry]
     ) {
+        let panelWidth = sceneSize.width - 32.0
+        let panelHeight = min(560.0, sceneSize.height * 0.78)
+        self.panel = SKShapeNode(rectOf: CGSize(width: panelWidth, height: panelHeight), cornerRadius: 22)
         super.init()
-        self.zPosition = 220
+        self.zPosition = 200
 
+        // Backdrop Dim
         let dim = SKShapeNode(rectOf: sceneSize)
         dim.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.5)
-        dim.fillColor = SKColor(red: 0.02, green: 0.03, blue: 0.07, alpha: 0.88)
+        dim.fillColor = SKColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.88)
         dim.strokeColor = .clear
         addChild(dim)
 
-        let panelWidth = sceneSize.width - 36.0
-        let panelHeight = min(560.0, sceneSize.height * 0.78)
-        let panel = SKShapeNode(rectOf: CGSize(width: panelWidth, height: panelHeight), cornerRadius: 20)
+        // Main Tactical Glass Panel
         panel.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.5)
         panel.fillColor = GamePalette.cardSurface
-        panel.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.65)
-        panel.lineWidth = 2.0
+        panel.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.55)
+        panel.lineWidth = 1.8
+        panel.glowWidth = 2.0
         addChild(panel)
 
-        // Title
+        let topY = panelHeight * 0.5
+
+        // Top Status Pill
+        let statusPill = SKShapeNode(rectOf: CGSize(width: 146, height: 22), cornerRadius: 11)
+        statusPill.position = CGPoint(x: 0, y: topY - 24)
+        statusPill.fillColor = GamePalette.solarGold.withAlphaComponent(0.16)
+        statusPill.strokeColor = GamePalette.solarGold.withAlphaComponent(0.75)
+        statusPill.lineWidth = 1.0
+        panel.addChild(statusPill)
+
+        let statusLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        statusLbl.text = "⏸ TACTICAL PAUSE"
+        statusLbl.fontSize = 9.5
+        statusLbl.fontColor = GamePalette.solarGold
+        statusLbl.verticalAlignmentMode = .center
+        statusLbl.position = statusPill.position
+        panel.addChild(statusLbl)
+
+        // Sector & Wave Title
         let title = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        title.text = "TACTICAL PAUSE"
-        title.fontSize = 22
-        title.fontColor = GamePalette.cyanElectric
-        title.position = CGPoint(x: 0, y: panelHeight * 0.5 - 38)
+        title.text = stageTitle
+        title.fontSize = 18
+        title.fontColor = .white
+        title.position = CGPoint(x: 0, y: topY - 54)
         panel.addChild(title)
 
-        let sub = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        sub.text = "\(stageTitle)  •  \(waveText)"
-        sub.fontSize = 11
-        sub.fontColor = SKColor.lightGray
-        sub.position = CGPoint(x: 0, y: panelHeight * 0.5 - 58)
-        panel.addChild(sub)
+        let waveBadge = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        waveBadge.text = "CURRENT PROGRESS  •  \(waveText)"
+        waveBadge.fontSize = 11
+        waveBadge.fontColor = GamePalette.cyanElectric
+        waveBadge.position = CGPoint(x: 0, y: topY - 74)
+        panel.addChild(waveBadge)
 
-        // Stats Bar
-        let statBox = SKShapeNode(rectOf: CGSize(width: panelWidth - 28, height: 32), cornerRadius: 8)
-        statBox.position = CGPoint(x: 0, y: panelHeight * 0.5 - 88)
-        statBox.fillColor = SKColor.black.withAlphaComponent(0.45)
-        statBox.strokeColor = GamePalette.ringMetal
-        statBox.lineWidth = 1.0
-        panel.addChild(statBox)
+        // 3-Column Telemetry Stat Cards (Parsing statsSummary components)
+        let statParts = statsSummary.components(separatedBy: "  •  ")
+        let cardGap: CGFloat = 8.0
+        let statCardW = (panelWidth - 32.0 - cardGap * 2) / 3.0
+        let statY = topY - 114.0
 
-        let statLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        statLabel.text = statsSummary
-        statLabel.fontSize = 10.5
-        statLabel.fontColor = GamePalette.solarGold
-        statLabel.verticalAlignmentMode = .center
-        statLabel.position = statBox.position
-        panel.addChild(statLabel)
+        for idx in 0..<3 {
+            let rawText = idx < statParts.count ? statParts[idx] : "-"
+            let pieces = rawText.components(separatedBy: ": ")
+            let labelStr = pieces.first ?? "STAT"
+            let valueStr = pieces.count > 1 ? pieces[1] : rawText
 
-        // Acquired Skills Header
-        let listHeader = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        listHeader.text = "ACTIVE MODULES & SKILLS (\(acquiredUpgrades.count))"
-        listHeader.fontSize = 11
+            let centerX = (-panelWidth * 0.5 + 16.0) + statCardW * 0.5 + CGFloat(idx) * (statCardW + cardGap)
+            let statBox = SKShapeNode(rectOf: CGSize(width: statCardW, height: 46), cornerRadius: 10)
+            statBox.position = CGPoint(x: centerX, y: statY)
+            statBox.fillColor = SKColor.black.withAlphaComponent(0.32)
+            statBox.strokeColor = GamePalette.ringMetal
+            statBox.lineWidth = 1.1
+            panel.addChild(statBox)
+
+            let valLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+            valLbl.text = valueStr
+            valLbl.fontSize = 14
+            valLbl.fontColor = idx == 0 ? GamePalette.cyanElectric : (idx == 1 ? GamePalette.solarGold : GamePalette.emeraldPassive)
+            valLbl.position = CGPoint(x: 0, y: 4)
+            statBox.addChild(valLbl)
+
+            let keyLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            keyLbl.text = labelStr
+            keyLbl.fontSize = 8.2
+            keyLbl.fontColor = SKColor.lightGray
+            keyLbl.position = CGPoint(x: 0, y: -13)
+            statBox.addChild(keyLbl)
+        }
+
+        // Divider Line
+        let divider = SKShapeNode(rectOf: CGSize(width: panelWidth - 32.0, height: 1.0))
+        divider.position = CGPoint(x: 0, y: topY - 148)
+        divider.fillColor = GamePalette.ringMetal
+        divider.strokeColor = .clear
+        panel.addChild(divider)
+
+        // Active Upgrades Grid Section
+        let totalStacks = acquiredUpgrades.reduce(0) { $0 + $1.count }
+        let listHeader = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        listHeader.text = "INSTALLED AUGMENTS (\(acquiredUpgrades.count) TYPES  •  \(totalStacks) STACKS)"
+        listHeader.fontSize = 10.2
         listHeader.fontColor = .white
         listHeader.horizontalAlignmentMode = .left
-        listHeader.position = CGPoint(x: -panelWidth * 0.5 + 18, y: panelHeight * 0.5 - 122)
+        listHeader.position = CGPoint(x: -panelWidth * 0.5 + 18, y: topY - 168)
         panel.addChild(listHeader)
 
-        // Grid of Acquired Skills (2 Columns)
         if acquiredUpgrades.isEmpty {
-            let emptyLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
-            emptyLabel.text = "No upgrades acquired yet — defeat enemies to level up!"
-            emptyLabel.fontSize = 11
-            emptyLabel.fontColor = .gray
-            emptyLabel.position = CGPoint(x: 0, y: 20)
-            panel.addChild(emptyLabel)
+            let emptyBox = SKShapeNode(rectOf: CGSize(width: panelWidth - 32.0, height: 64), cornerRadius: 12)
+            emptyBox.position = CGPoint(x: 0, y: topY - 214)
+            emptyBox.fillColor = SKColor.black.withAlphaComponent(0.24)
+            emptyBox.strokeColor = GamePalette.ringMetal.withAlphaComponent(0.6)
+            emptyBox.lineWidth = 1.0
+            panel.addChild(emptyBox)
+
+            let emptyLbl = SKLabelNode(fontNamed: "AvenirNext-Medium")
+            emptyLbl.text = "No augments installed yet. Defeat foes to level up!"
+            emptyLbl.fontSize = 11
+            emptyLbl.fontColor = .gray
+            emptyLbl.verticalAlignmentMode = .center
+            emptyBox.addChild(emptyLbl)
         } else {
-            let colWidth = (panelWidth - 44.0) * 0.5
-            let rowHeight: CGFloat = 38.0
-            let maxVisible = min(acquiredUpgrades.count, 10)
-            let startY = panelHeight * 0.5 - 152
+            let colGap: CGFloat = 8.0
+            let chipWidth = (panelWidth - 32.0 - colGap) * 0.5
+            let chipHeight: CGFloat = 38.0
+            let maxChips = min(8, acquiredUpgrades.count)
 
-            for i in 0..<maxVisible {
-                let entry = acquiredUpgrades[i]
-                let col = i % 2
-                let row = i / 2
-                let xPos = (col == 0) ? (-colWidth * 0.5 - 4) : (colWidth * 0.5 + 4)
-                let yPos = startY - CGFloat(row) * (rowHeight + 6.0)
+            for idx in 0..<maxChips {
+                let entry = acquiredUpgrades[idx]
+                let col = idx % 2
+                let row = idx / 2
+                let chipX = (-panelWidth * 0.5 + 16.0) + chipWidth * 0.5 + CGFloat(col) * (chipWidth + colGap)
+                let chipY = (topY - 196.0) - CGFloat(row) * (chipHeight + 7.0)
 
-                let chip = SKShapeNode(rectOf: CGSize(width: colWidth, height: rowHeight), cornerRadius: 9)
-                chip.position = CGPoint(x: xPos, y: yPos)
-                chip.fillColor = entry.card.accentColor.withAlphaComponent(0.12)
-                chip.strokeColor = entry.card.accentColor.withAlphaComponent(0.75)
-                chip.lineWidth = 1.2
+                let chip = SKShapeNode(rectOf: CGSize(width: chipWidth, height: chipHeight), cornerRadius: 9)
+                chip.position = CGPoint(x: chipX, y: chipY)
+                chip.fillColor = entry.card.rarity.color.withAlphaComponent(0.10)
+                chip.strokeColor = entry.card.rarity.color.withAlphaComponent(0.55)
+                chip.lineWidth = 1.1
                 panel.addChild(chip)
 
-                let nameLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
-                nameLabel.text = entry.card.title
-                nameLabel.fontSize = 10.5
-                nameLabel.fontColor = .white
-                nameLabel.horizontalAlignmentMode = .left
-                nameLabel.verticalAlignmentMode = .center
-                nameLabel.position = CGPoint(x: -colWidth * 0.5 + 10, y: 0)
-                chip.addChild(nameLabel)
+                // Left Rarity Stripe
+                let stripe = SKShapeNode(rectOf: CGSize(width: 3.5, height: 22), cornerRadius: 1.75)
+                stripe.position = CGPoint(x: -chipWidth * 0.5 + 7, y: 0)
+                stripe.fillColor = entry.card.rarity.color
+                stripe.strokeColor = .clear
+                chip.addChild(stripe)
 
-                if entry.count > 1 {
-                    let countLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-                    countLabel.text = "x\(entry.count)"
-                    countLabel.fontSize = 10.5
-                    countLabel.fontColor = entry.card.accentColor
-                    countLabel.horizontalAlignmentMode = .right
-                    countLabel.verticalAlignmentMode = .center
-                    countLabel.position = CGPoint(x: colWidth * 0.5 - 10, y: 0)
-                    chip.addChild(countLabel)
-                }
+                // Card Title
+                let nameLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
+                nameLbl.text = entry.card.title
+                nameLbl.fontSize = 9.6
+                nameLbl.fontColor = .white
+                nameLbl.horizontalAlignmentMode = .left
+                nameLbl.verticalAlignmentMode = .center
+                nameLbl.position = CGPoint(x: -chipWidth * 0.5 + 14, y: 5)
+                chip.addChild(nameLbl)
+
+                // Rarity Subtext
+                let rarLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+                rarLbl.text = entry.card.rarity.rawValue
+                rarLbl.fontSize = 7.6
+                rarLbl.fontColor = entry.card.rarity.color
+                rarLbl.horizontalAlignmentMode = .left
+                rarLbl.verticalAlignmentMode = .center
+                rarLbl.position = CGPoint(x: -chipWidth * 0.5 + 14, y: -8)
+                chip.addChild(rarLbl)
+
+                // Stack Counter Badge (Right)
+                let badge = SKShapeNode(rectOf: CGSize(width: 24, height: 18), cornerRadius: 6)
+                badge.position = CGPoint(x: chipWidth * 0.5 - 16, y: 0)
+                badge.fillColor = entry.card.rarity.color.withAlphaComponent(0.25)
+                badge.strokeColor = .clear
+                chip.addChild(badge)
+
+                let countLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+                countLbl.text = "x\(entry.count)"
+                countLbl.fontSize = 9.5
+                countLbl.fontColor = .white
+                countLbl.verticalAlignmentMode = .center
+                badge.addChild(countLbl)
+            }
+
+            if acquiredUpgrades.count > 8 {
+                let moreLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
+                moreLbl.text = "+ \(acquiredUpgrades.count - 8) MORE AUGMENTS ACTIVE"
+                moreLbl.fontSize = 9.5
+                moreLbl.fontColor = GamePalette.solarGold
+                moreLbl.position = CGPoint(x: 0, y: topY - 368)
+                panel.addChild(moreLbl)
             }
         }
 
-        // Action Buttons at Bottom of Panel
-        let btnYBase = -panelHeight * 0.5 + 36
-        let btnWidth = panelWidth - 36.0
+        // Bottom Compact Action Dock
+        let bottomY = -panelHeight * 0.5
+        let fullBtnWidth = panelWidth - 32.0
 
-        resumeButton = makeActionButton(
-            text: "RESUME COMBAT",
-            width: btnWidth,
-            height: 42,
-            fill: GamePalette.cyanElectric.withAlphaComponent(0.24),
-            stroke: GamePalette.cyanElectric,
-            textColor: GamePalette.cyanElectric
+        resumeButton = makeButton(
+            title: "▶ RESUME COMBAT",
+            color: GamePalette.cyanElectric,
+            width: fullBtnWidth,
+            height: 46,
+            y: bottomY + 86,
+            isPrimary: true
         )
-        resumeButton.position = CGPoint(x: 0, y: btnYBase + 96)
         panel.addChild(resumeButton)
 
-        restartButton = makeActionButton(
-            text: "RESTART STAGE",
-            width: btnWidth,
-            height: 38,
-            fill: GamePalette.solarGold.withAlphaComponent(0.16),
-            stroke: GamePalette.solarGold,
-            textColor: GamePalette.solarGold
+        let halfBtnWidth = (fullBtnWidth - 10.0) * 0.5
+        restartButton = makeButton(
+            title: "↻ RESTART",
+            color: GamePalette.solarGold,
+            width: halfBtnWidth,
+            height: 40,
+            y: bottomY + 34,
+            isPrimary: false
         )
-        restartButton.position = CGPoint(x: 0, y: btnYBase + 48)
+        restartButton.position.x = -halfBtnWidth * 0.5 - 5.0
         panel.addChild(restartButton)
 
-        menuButton = makeActionButton(
-            text: "EXIT TO MAIN MENU",
-            width: btnWidth,
-            height: 38,
-            fill: GamePalette.crimsonAlert.withAlphaComponent(0.16),
-            stroke: GamePalette.crimsonAlert,
-            textColor: GamePalette.crimsonAlert
+        menuButton = makeButton(
+            title: "✕ MAIN MENU",
+            color: GamePalette.crimsonAlert,
+            width: halfBtnWidth,
+            height: 40,
+            y: bottomY + 34,
+            isPrimary: false
         )
-        menuButton.position = CGPoint(x: 0, y: btnYBase)
+        menuButton.position.x = halfBtnWidth * 0.5 + 5.0
         panel.addChild(menuButton)
+
+        // Subtle Pop-In Entrance Animation
+        panel.setScale(0.92)
+        panel.alpha = 0.0
+        panel.run(SKAction.group([
+            SKAction.scale(to: 1.0, duration: 0.16),
+            SKAction.fadeIn(withDuration: 0.16)
+        ]))
     }
 
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func makeActionButton(text: String, width: CGFloat, height: CGFloat, fill: SKColor, stroke: SKColor, textColor: SKColor) -> SKShapeNode {
+    private func makeButton(
+        title: String,
+        color: SKColor,
+        width: CGFloat,
+        height: CGFloat,
+        y: CGFloat,
+        isPrimary: Bool
+    ) -> SKShapeNode {
         let btn = SKShapeNode(rectOf: CGSize(width: width, height: height), cornerRadius: height * 0.5)
-        btn.fillColor = fill
-        btn.strokeColor = stroke
-        btn.lineWidth = 1.6
+        btn.position = CGPoint(x: 0, y: y)
+        btn.fillColor = color.withAlphaComponent(isPrimary ? 0.26 : 0.15)
+        btn.strokeColor = color
+        btn.lineWidth = isPrimary ? 2.0 : 1.4
+        if isPrimary { btn.glowWidth = 2.0 }
 
-        let label = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        label.text = text
-        label.fontSize = 13
-        label.fontColor = textColor
-        label.verticalAlignmentMode = .center
-        btn.addChild(label)
+        let lbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        lbl.text = title
+        lbl.fontSize = isPrimary ? 13.5 : 11.5
+        lbl.fontColor = isPrimary ? .white : color
+        lbl.verticalAlignmentMode = .center
+        btn.addChild(lbl)
         return btn
     }
 
     func handleTap(at sceneLocation: CGPoint) -> Bool {
-        guard let panel = resumeButton.parent else { return false }
-        let localPos = panel.convert(sceneLocation, from: self)
-
-        if resumeButton.contains(localPos) {
+        let local = panel.convert(sceneLocation, from: self)
+        if resumeButton.contains(local) {
             onResume?()
             return true
         }
-        if restartButton.contains(localPos) {
+        if restartButton.contains(local) {
             onRestart?()
             return true
         }
-        if menuButton.contains(localPos) {
+        if menuButton.contains(local) {
             onMainMenu?()
             return true
         }

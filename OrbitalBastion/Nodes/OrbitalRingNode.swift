@@ -1,76 +1,38 @@
 import SpriteKit
 
+struct OrbitalSocket {
+    let index: Int
+    let localAngle: CGFloat
+    var attachment: SocketAttachmentType?
+    var tier: Int = 1
+    var cooldownTimer: TimeInterval = 0.0
+    var visualNode: SKNode?
+}
+
 final class OrbitalRingNode: SKNode {
     let ringRadius: CGFloat
-    private(set) var sockets: [RingSocket] = []
-    private let socketContainers: [SKNode]
+    var sockets: [OrbitalSocket] = []
 
+    // Momentum & Frost Nova Spin State
     var angularVelocity: CGFloat = 0.0
-    var shieldArcAngle: CGFloat = .pi / 3.0
+    var hasFrostNovaSpin: Bool = false
+    private var spinAccumulator: CGFloat = 0.0
+    private var frostNovaCooldown: TimeInterval = 0.0
+
+    // Roguelike Modifiers
     var fireRateMultiplier: CGFloat = 1.0
     var turretDamageMultiplier: CGFloat = 1.0
     var turretExtraProjectiles: Int = 0
+    private var shieldArcHalfWidth: CGFloat = 0.34
 
-    // Passive Upgrade States
-    var hasFrostNovaSpin: Bool = false
-    var accumulatedSpinAngle: CGFloat = 0.0
+    // Crimson Orbit Sawblades (Independent World-Space Orbit)
     var hasOrbitBlades: Bool = false
-    private var orbitBladeAngle: CGFloat = 0.0
-    private let orbitBladesContainer = SKNode()
+    private var orbitBladeWorldAngle: CGFloat = 0.0
+    private var bladeSpinAngle: CGFloat = 0.0
+    private var bladeNodes: [SKNode] = []
 
-    init(radius: CGFloat = 112.0) {
-        self.ringRadius = radius
-        var containers: [SKNode] = []
-        for _ in 0..<6 {
-            containers.append(SKNode())
-        }
-        self.socketContainers = containers
-        super.init()
-
-        buildTrackVisuals()
-        setupEmptySockets()
-        addChild(orbitBladesContainer)
-    }
-
-    required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func buildTrackVisuals() {
-        let outerTrack = SKShapeNode(circleOfRadius: ringRadius + 8)
-        outerTrack.strokeColor = GamePalette.ringMetal
-        outerTrack.lineWidth = 2.0
-        outerTrack.fillColor = .clear
-        addChild(outerTrack)
-
-        let mainTrack = SKShapeNode(circleOfRadius: ringRadius)
-        mainTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.32)
-        mainTrack.lineWidth = 5.0
-        mainTrack.fillColor = .clear
-        addChild(mainTrack)
-
-        let innerTrack = SKShapeNode(circleOfRadius: ringRadius - 8)
-        innerTrack.strokeColor = GamePalette.ringMetal
-        innerTrack.lineWidth = 1.5
-        innerTrack.fillColor = .clear
-        addChild(innerTrack)
-    }
-
-    /// Mulai game dengan cincin kosong — pemain bebas membangun loadout dari awal
-    private func setupEmptySockets() {
-        sockets.removeAll()
-        for i in 0..<6 {
-            let angle = CGFloat(i) * (.pi / 3.0)
-            let socket = RingSocket(index: i, localAngle: angle, attachment: nil)
-            sockets.append(socket)
-
-            let container = socketContainers[i]
-            container.position = CGPoint(x: cos(angle) * ringRadius, y: sin(angle) * ringRadius)
-            container.zRotation = angle
-            addChild(container)
-            rebuildSocketVisual(at: i)
-        }
-    }
+    private let ringBody = SKShapeNode()
+    private let shieldFlashRing = SKShapeNode()
 
     var hasAnyTurret: Bool {
         sockets.contains { $0.attachment != nil && $0.attachment != .deflectorShield }
@@ -80,88 +42,154 @@ final class OrbitalRingNode: SKNode {
         sockets.contains { $0.attachment == .deflectorShield }
     }
 
-    func mountOrUpgrade(_ type: RingAttachmentType) {
-        // Prioritaskan mengisi slot kosong terlebih dahulu sampai semua socket terisi, lalu upgrade Tier
-        if let emptyIndex = sockets.firstIndex(where: { $0.attachment == nil }) {
-            sockets[emptyIndex].attachment = type
-            sockets[emptyIndex].tier = 1
-            rebuildSocketVisual(at: emptyIndex)
-            pulseSocketFeedback(at: emptyIndex)
-        } else if let existingIndex = sockets.firstIndex(where: { $0.attachment == type && $0.tier < 3 }) {
-            sockets[existingIndex].tier += 1
-            rebuildSocketVisual(at: existingIndex)
-            pulseSocketFeedback(at: existingIndex)
-        } else if let lowestIndex = sockets.indices.min(by: { sockets[$0].tier < sockets[$1].tier }) {
-            sockets[lowestIndex].tier += 1
-            rebuildSocketVisual(at: lowestIndex)
-            pulseSocketFeedback(at: lowestIndex)
+    init(radius: CGFloat = 112.0, socketCount: Int = 6) {
+        self.ringRadius = radius
+        super.init()
+
+        buildRingTrack()
+        buildSockets(count: socketCount)
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func buildRingTrack() {
+        let trackPath = CGMutablePath()
+        trackPath.addArc(center: .zero, radius: ringRadius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
+
+        ringBody.path = trackPath
+        ringBody.strokeColor = GamePalette.ringMetal
+        ringBody.lineWidth = 8.0
+        ringBody.fillColor = .clear
+        addChild(ringBody)
+
+        let innerTrack = SKShapeNode(circleOfRadius: ringRadius - 5.0)
+        innerTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.32)
+        innerTrack.lineWidth = 1.2
+        innerTrack.fillColor = .clear
+        addChild(innerTrack)
+
+        shieldFlashRing.path = trackPath
+        shieldFlashRing.strokeColor = GamePalette.cyanElectric
+        shieldFlashRing.lineWidth = 12.0
+        shieldFlashRing.glowWidth = 6.0
+        shieldFlashRing.alpha = 0.0
+        addChild(shieldFlashRing)
+    }
+
+    private func buildSockets(count: Int) {
+        let step = (2.0 * .pi) / CGFloat(count)
+        for i in 0..<count {
+            let angle = CGFloat(i) * step
+            let mountDot = SKShapeNode(circleOfRadius: 5.5)
+            mountDot.position = CGPoint(x: cos(angle) * ringRadius, y: sin(angle) * ringRadius)
+            mountDot.fillColor = GamePalette.cardSurface
+            mountDot.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.55)
+            mountDot.lineWidth = 1.4
+            addChild(mountDot)
+
+            sockets.append(OrbitalSocket(index: i, localAngle: angle))
         }
     }
 
-    private func pulseSocketFeedback(at index: Int) {
-        let container = socketContainers[index]
-        container.run(SKAction.sequence([
-            SKAction.scale(to: 1.38, duration: 0.12),
-            SKAction.scale(to: 1.0, duration: 0.14)
-        ]))
-    }
-
-    func expandShieldArc(multiplier: CGFloat = 1.40) {
-        shieldArcAngle = min(.pi * 0.72, shieldArcAngle * multiplier)
-        if !hasAnyShield {
-            mountOrUpgrade(.deflectorShield)
+    // MARK: - Mounting & Upgrading Attachments
+    func mountOrUpgrade(_ type: SocketAttachmentType) {
+        if let existingIdx = sockets.firstIndex(where: { $0.attachment == type && $0.tier < 3 }) {
+            sockets[existingIdx].tier += 1
+            rebuildSocketVisual(at: existingIdx)
             return
         }
+
+        if let emptyIdx = sockets.firstIndex(where: { $0.attachment == nil }) {
+            sockets[emptyIdx].attachment = type
+            sockets[emptyIdx].tier = 1
+            sockets[emptyIdx].cooldownTimer = 0.0
+            rebuildSocketVisual(at: emptyIdx)
+            return
+        }
+
+        if let fallbackIdx = sockets.firstIndex(where: { $0.tier < 3 }) {
+            sockets[fallbackIdx].tier += 1
+            rebuildSocketVisual(at: fallbackIdx)
+        }
+    }
+
+    func expandShieldArc(multiplier: CGFloat) {
+        shieldArcHalfWidth = min(0.78, shieldArcHalfWidth * multiplier)
         for i in sockets.indices where sockets[i].attachment == .deflectorShield {
             rebuildSocketVisual(at: i)
         }
     }
 
-    func enableOrbitBlades() {
-        guard !hasOrbitBlades else { return }
-        hasOrbitBlades = true
-        orbitBladesContainer.removeAllChildren()
+    private func rebuildSocketVisual(at index: Int) {
+        sockets[index].visualNode?.removeFromParent()
+        sockets[index].visualNode = nil
 
-        let orbitR = ringRadius + 34.0
-        let guideRing = SKShapeNode(circleOfRadius: orbitR)
-        guideRing.strokeColor = GamePalette.crimsonAlert.withAlphaComponent(0.18)
-        guideRing.lineWidth = 1.0
-        guideRing.fillColor = .clear
-        orbitBladesContainer.addChild(guideRing)
+        guard let type = sockets[index].attachment else { return }
+        let angle = sockets[index].localAngle
+        let tier = sockets[index].tier
 
-        for side in [-1.0, 1.0] {
-            let bladeGroup = SKNode()
-            bladeGroup.position = CGPoint(x: CGFloat(side) * orbitR, y: 0)
+        let container = SKNode()
+        container.position = CGPoint(x: cos(angle) * ringRadius, y: sin(angle) * ringRadius)
+        container.zRotation = angle
 
-            let bladePath = CGMutablePath()
-            bladePath.move(to: CGPoint(x: 0, y: 18))
-            bladePath.addQuadCurve(to: CGPoint(x: 0, y: -18), control: CGPoint(x: CGFloat(side) * 14, y: 0))
-            bladePath.addQuadCurve(to: CGPoint(x: 0, y: 18), control: CGPoint(x: CGFloat(side) * 4, y: 0))
-            bladePath.closeSubpath()
+        if type == .deflectorShield {
+            let arcRadius: CGFloat = 18.0
+            let effectiveHalfArc = shieldArcHalfWidth + CGFloat(tier - 1) * 0.12
+            let shieldPath = CGMutablePath()
+            shieldPath.addArc(
+                center: CGPoint(x: -ringRadius + arcRadius, y: 0),
+                radius: ringRadius + 10.0,
+                startAngle: -effectiveHalfArc,
+                endAngle: effectiveHalfArc,
+                clockwise: false
+            )
+            let arcNode = SKShapeNode(path: shieldPath)
+            arcNode.strokeColor = tier >= 3 ? GamePalette.solarGold : GamePalette.cyanElectric
+            arcNode.lineWidth = 4.5 + CGFloat(tier) * 1.2
+            arcNode.glowWidth = 4.0
+            container.addChild(arcNode)
+        } else {
+            let baseSize = CGSize(width: 18 + CGFloat(tier * 2), height: 14 + CGFloat(tier * 2))
+            let turretBody = SKShapeNode(rectOf: baseSize, cornerRadius: 4)
+            turretBody.fillColor = type.accentColor
+            turretBody.strokeColor = tier >= 3 ? GamePalette.solarGold : .white
+            turretBody.lineWidth = tier >= 3 ? 2.0 : 1.3
+            container.addChild(turretBody)
 
-            let blade = SKShapeNode(path: bladePath)
-            blade.fillColor = GamePalette.crimsonAlert
-            blade.strokeColor = .white
-            blade.lineWidth = 1.4
-            blade.glowWidth = 4.0
-            bladeGroup.addChild(blade)
+            let barrel = SKShapeNode(rectOf: CGSize(width: 12, height: 5), cornerRadius: 2)
+            barrel.position = CGPoint(x: 11, y: 0)
+            barrel.fillColor = .white
+            barrel.strokeColor = .clear
+            container.addChild(barrel)
 
-            let coreDot = SKShapeNode(circleOfRadius: 4.5)
-            coreDot.fillColor = GamePalette.solarGold
-            coreDot.strokeColor = .clear
-            bladeGroup.addChild(coreDot)
-
-            orbitBladesContainer.addChild(bladeGroup)
+            if tier > 1 {
+                let tierBadge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+                tierBadge.text = "T\(tier)"
+                tierBadge.fontSize = 8
+                tierBadge.fontColor = .black
+                tierBadge.verticalAlignmentMode = .center
+                tierBadge.zRotation = -angle
+                container.addChild(tierBadge)
+            }
         }
+
+        addChild(container)
+        sockets[index].visualNode = container
     }
 
+    // MARK: - Rotation, Inertia & Frost Nova Spin
     @discardableResult
     func applyRotationDelta(_ delta: CGFloat) -> Bool {
         zRotation += delta
-        if hasFrostNovaSpin {
-            accumulatedSpinAngle += abs(delta)
-            if accumulatedSpinAngle >= .pi {
-                accumulatedSpinAngle = 0.0
+        syncOrbitBladePositions()
+
+        if hasFrostNovaSpin && frostNovaCooldown <= 0 {
+            spinAccumulator += abs(delta)
+            if spinAccumulator >= (.pi * 2.2) {
+                spinAccumulator = 0.0
+                frostNovaCooldown = 3.2
                 return true
             }
         }
@@ -170,210 +198,134 @@ final class OrbitalRingNode: SKNode {
 
     @discardableResult
     func updateRingInertia(dt: TimeInterval) -> Bool {
-        guard abs(angularVelocity) > 0.001 else {
-            angularVelocity = 0
+        if frostNovaCooldown > 0 {
+            frostNovaCooldown = max(0, frostNovaCooldown - dt)
+        }
+
+        guard abs(angularVelocity) > 0.02 else {
+            angularVelocity = 0.0
             return false
         }
+
         let delta = angularVelocity * CGFloat(dt)
-        let triggeredNova = applyRotationDelta(delta)
-        angularVelocity *= pow(0.06, CGFloat(dt))
-        return triggeredNova
+        angularVelocity *= pow(0.08, CGFloat(dt))
+        return applyRotationDelta(delta)
     }
 
-    func updateOrbitBlades(dt: TimeInterval) {
-        guard hasOrbitBlades else { return }
-        orbitBladeAngle += 3.6 * CGFloat(dt)
-        orbitBladesContainer.zRotation = orbitBladeAngle - zRotation
+    // MARK: - Combat & Geometry Helpers
+    func worldAngleForSocket(_ index: Int) -> CGFloat {
+        return zRotation + sockets[index].localAngle
     }
 
-    func orbitBladeWorldPositions() -> [CGPoint] {
-        guard hasOrbitBlades else { return [] }
-        let r = ringRadius + 34.0
-        return [
-            CGPoint(x: position.x + cos(orbitBladeAngle) * r, y: position.y + sin(orbitBladeAngle) * r),
-            CGPoint(x: position.x - cos(orbitBladeAngle) * r, y: position.y - sin(orbitBladeAngle) * r)
-        ]
-    }
-
-    func triggerTurretRecoil(at index: Int) {
-        let container = socketContainers[index]
-        let angle = sockets[index].localAngle
-        let kick = SKAction.moveBy(x: -cos(angle) * 4.5, y: -sin(angle) * 4.5, duration: 0.04)
-        let recover = SKAction.moveBy(x: cos(angle) * 4.5, y: sin(angle) * 4.5, duration: 0.08)
-        container.run(SKAction.sequence([kick, recover]))
-    }
-
-    func triggerShieldImpactFlash() {
-        for i in sockets.indices where sockets[i].attachment == .deflectorShield {
-            let container = socketContainers[i]
-            container.run(SKAction.sequence([
-                SKAction.scale(to: 1.24, duration: 0.05),
-                SKAction.scale(to: 1.0, duration: 0.10)
-            ]))
-        }
+    func socketWorldPosition(_ index: Int) -> CGPoint {
+        let angle = worldAngleForSocket(index)
+        return CGPoint(
+            x: position.x + cos(angle) * (ringRadius + 14.0),
+            y: position.y + sin(angle) * (ringRadius + 14.0)
+        )
     }
 
     func tickSocketCooldown(at index: Int, dt: TimeInterval) -> Bool {
         guard let type = sockets[index].attachment, type != .deflectorShield else { return false }
         sockets[index].cooldownTimer -= dt * Double(fireRateMultiplier)
         if sockets[index].cooldownTimer <= 0 {
-            let tierBonus = 1.0 - Double(sockets[index].tier - 1) * 0.14
-            sockets[index].cooldownTimer = type.baseCooldown * max(0.50, tierBonus)
+            sockets[index].cooldownTimer = type.baseCooldown
             return true
         }
         return false
     }
 
-    func worldAngleForSocket(_ index: Int) -> CGFloat {
-        return zRotation + sockets[index].localAngle
+    func triggerTurretRecoil(at index: Int) {
+        guard let node = sockets[index].visualNode else { return }
+        let angle = sockets[index].localAngle
+        let kick = SKAction.moveBy(x: -cos(angle) * 4.0, y: -sin(angle) * 4.0, duration: 0.04)
+        let recover = SKAction.moveBy(x: cos(angle) * 4.0, y: sin(angle) * 4.0, duration: 0.08)
+        node.run(SKAction.sequence([kick, recover]))
     }
 
-    func socketWorldPosition(_ index: Int) -> CGPoint {
-        let worldAngle = worldAngleForSocket(index)
-        return CGPoint(
-            x: position.x + cos(worldAngle) * ringRadius,
-            y: position.y + sin(worldAngle) * ringRadius
-        )
-    }
-
-    func isAngleProtectedByShield(_ incomingAngle: CGFloat) -> Bool {
-        for i in sockets.indices where sockets[i].attachment == .deflectorShield {
-            let shieldWorldAngle = worldAngleForSocket(i)
-            let diff = atan2(sin(incomingAngle - shieldWorldAngle), cos(incomingAngle - shieldWorldAngle))
-            if abs(diff) <= shieldArcAngle * 0.52 {
+    func isAngleProtectedByShield(_ incomingWorldAngle: CGFloat) -> Bool {
+        for socket in sockets where socket.attachment == .deflectorShield {
+            let shieldWorldAngle = worldAngleForSocket(socket.index)
+            let diff = atan2(sin(incomingWorldAngle - shieldWorldAngle), cos(incomingWorldAngle - shieldWorldAngle))
+            let effectiveHalfArc = shieldArcHalfWidth + CGFloat(socket.tier - 1) * 0.12
+            if abs(diff) <= effectiveHalfArc {
                 return true
             }
         }
         return false
     }
 
-    private func rebuildSocketVisual(at index: Int) {
-        let container = socketContainers[index]
-        container.removeAllChildren()
+    func triggerShieldImpactFlash() {
+        shieldFlashRing.removeAllActions()
+        shieldFlashRing.alpha = 0.85
+        shieldFlashRing.run(SKAction.fadeOut(withDuration: 0.18))
+    }
 
-        let baseMount = SKShapeNode(circleOfRadius: 9)
-        baseMount.fillColor = GamePalette.bgObsidian
-        baseMount.strokeColor = GamePalette.ringMetal
-        baseMount.lineWidth = 1.8
-        container.addChild(baseMount)
+    // MARK: - Crimson Orbit Sawblades (Decoupled from Ring Swipe Rotation)
+    func enableOrbitBlades() {
+        guard !hasOrbitBlades else { return }
+        hasOrbitBlades = true
 
-        guard let type = sockets[index].attachment else {
-            let emptyDot = SKShapeNode(circleOfRadius: 3.2)
-            emptyDot.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.35)
-            emptyDot.strokeColor = .clear
-            emptyDot.run(SKAction.repeatForever(SKAction.sequence([
-                SKAction.fadeAlpha(to: 0.85, duration: 0.9),
-                SKAction.fadeAlpha(to: 0.25, duration: 0.9)
-            ])))
-            container.addChild(emptyDot)
-            return
+        for _ in 0..<2 {
+            let bladeContainer = SKNode()
+            bladeContainer.zPosition = 16
+
+            // Outer Spinning 4-Tooth Shuriken Blade
+            let starPath = CGMutablePath()
+            let points = 8
+            for p in 0..<points {
+                let r: CGFloat = (p % 2 == 0) ? 13.0 : 5.5
+                let a = CGFloat(p) * (.pi / 4.0)
+                let pt = CGPoint(x: cos(a) * r, y: sin(a) * r)
+                if p == 0 { starPath.move(to: pt) } else { starPath.addLine(to: pt) }
+            }
+            starPath.closeSubpath()
+
+            let saw = SKShapeNode(path: starPath)
+            saw.fillColor = GamePalette.crimsonAlert
+            saw.strokeColor = .white
+            saw.lineWidth = 1.3
+            saw.glowWidth = 3.0
+            bladeContainer.addChild(saw)
+
+            let hub = SKShapeNode(circleOfRadius: 3.5)
+            hub.fillColor = GamePalette.solarGold
+            hub.strokeColor = .clear
+            bladeContainer.addChild(hub)
+
+            addChild(bladeContainer)
+            bladeNodes.append(bladeContainer)
         }
+        syncOrbitBladePositions()
+    }
 
-        baseMount.strokeColor = type.accentColor
-
-        switch type {
-        case .deflectorShield:
-            if let sprite = SpriteFactory.makeSprite(.shieldArc, targetSize: CGSize(width: 48, height: 76)) {
-                sprite.position = CGPoint(x: 22, y: 0)
-                container.addChild(sprite)
-            } else {
-                let path = CGMutablePath()
-                path.addArc(
-                    center: CGPoint(x: -18, y: 0),
-                    radius: 46.0,
-                    startAngle: -shieldArcAngle * 0.5,
-                    endAngle: shieldArcAngle * 0.5,
-                    clockwise: false
-                )
-                let shieldArc = SKShapeNode(path: path)
-                shieldArc.strokeColor = GamePalette.cyanElectric
-                shieldArc.lineWidth = 6.0
-                shieldArc.lineCap = .round
-                shieldArc.glowWidth = 4.0
-                container.addChild(shieldArc)
-            }
-
-        case .rapidGatling:
-            if let sprite = SpriteFactory.makeSprite(.turretGatling, targetSize: CGSize(width: 38, height: 38)) {
-                container.addChild(sprite)
-            } else {
-                let body = SKShapeNode(rectOf: CGSize(width: 18, height: 14), cornerRadius: 3)
-                body.fillColor = SKColor.orange
-                body.strokeColor = .white
-                body.lineWidth = 1.2
-                container.addChild(body)
-            }
-            addSightline(to: container, length: 220, color: SKColor.orange.withAlphaComponent(0.14))
-
-        case .goldenLaser:
-            if let sprite = SpriteFactory.makeSprite(.turretLaser, targetSize: CGSize(width: 42, height: 42)) {
-                container.addChild(sprite)
-            } else {
-                let path = CGMutablePath()
-                path.move(to: CGPoint(x: 22, y: 0))
-                path.addLine(to: CGPoint(x: -10, y: 11))
-                path.addLine(to: CGPoint(x: -6, y: 0))
-                path.addLine(to: CGPoint(x: -10, y: -11))
-                path.closeSubpath()
-
-                let spire = SKShapeNode(path: path)
-                spire.fillColor = GamePalette.solarGold
-                spire.strokeColor = .white
-                spire.lineWidth = 1.5
-                spire.glowWidth = 2.0
-                container.addChild(spire)
-            }
-            addSightline(to: container, length: 290, color: GamePalette.solarGold.withAlphaComponent(0.20))
-
-        case .cyanFrost:
-            if let sprite = SpriteFactory.makeSprite(.turretFrost, targetSize: CGSize(width: 40, height: 40)) {
-                container.addChild(sprite)
-            } else {
-                let diamond = CGMutablePath()
-                diamond.move(to: CGPoint(x: 18, y: 0))
-                diamond.addLine(to: CGPoint(x: 0, y: 11))
-                diamond.addLine(to: CGPoint(x: -12, y: 0))
-                diamond.addLine(to: CGPoint(x: 0, y: -11))
-                diamond.closeSubpath()
-
-                let crystal = SKShapeNode(path: diamond)
-                crystal.fillColor = GamePalette.frostIce
-                crystal.strokeColor = .white
-                crystal.lineWidth = 1.5
-                container.addChild(crystal)
-            }
-
-            let cone = CGMutablePath()
-            cone.move(to: CGPoint(x: 14, y: 0))
-            cone.addLine(to: CGPoint(x: 155, y: 58))
-            cone.addLine(to: CGPoint(x: 155, y: -58))
-            cone.closeSubpath()
-
-            let coneNode = SKShapeNode(path: cone)
-            coneNode.fillColor = GamePalette.frostIce.withAlphaComponent(0.08)
-            coneNode.strokeColor = GamePalette.frostIce.withAlphaComponent(0.22)
-            coneNode.lineWidth = 1.0
-            container.addChild(coneNode)
-        }
-
-        if sockets[index].tier > 1 {
-            let tierLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
-            tierLabel.text = "T\(sockets[index].tier)"
-            tierLabel.fontSize = 9
-            tierLabel.fontColor = .white
-            tierLabel.position = CGPoint(x: -16, y: -4)
-            tierLabel.zRotation = -sockets[index].localAngle
-            container.addChild(tierLabel)
+    private func syncOrbitBladePositions() {
+        guard hasOrbitBlades, bladeNodes.count == 2 else { return }
+        let orbitDist = ringRadius + 26.0
+        for (idx, blade) in bladeNodes.enumerated() {
+            // Kompensasi -zRotation agar orbit pisau tetap mulus & konstan saat cincin diputar manual
+            let localAngle = (orbitBladeWorldAngle - zRotation) + (CGFloat(idx) * .pi)
+            blade.position = CGPoint(x: cos(localAngle) * orbitDist, y: sin(localAngle) * orbitDist)
+            blade.zRotation = bladeSpinAngle - zRotation
         }
     }
 
-    private func addSightline(to container: SKNode, length: CGFloat, color: SKColor) {
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 16, y: 0))
-        path.addLine(to: CGPoint(x: length, y: 0))
-        let line = SKShapeNode(path: path)
-        line.strokeColor = color
-        line.lineWidth = 1.2
-        container.addChild(line)
+    func updateOrbitBlades(dt: TimeInterval) {
+        guard hasOrbitBlades, bladeNodes.count == 2 else { return }
+        orbitBladeWorldAngle += CGFloat(dt) * 3.4
+        bladeSpinAngle -= CGFloat(dt) * 14.0
+        syncOrbitBladePositions()
+    }
+
+    func orbitBladeWorldPositions() -> [CGPoint] {
+        guard hasOrbitBlades else { return [] }
+        let orbitDist = ringRadius + 26.0
+        return (0..<2).map { idx in
+            let worldAngle = orbitBladeWorldAngle + (CGFloat(idx) * .pi)
+            return CGPoint(
+                x: position.x + cos(worldAngle) * orbitDist,
+                y: position.y + sin(worldAngle) * orbitDist
+            )
+        }
     }
 }
