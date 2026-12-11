@@ -6,6 +6,7 @@ final class ProjectileNode: SKNode {
     var fromPlayer: Bool
     var isLaserPierce: Bool
     var remainingPierces: Int
+    var remainingRicochets: Int
     var lifeTimer: TimeInterval = 2.2
 
     private let bulletShape: SKShapeNode
@@ -17,13 +18,15 @@ final class ProjectileNode: SKNode {
         fromPlayer: Bool,
         color: SKColor,
         radius: CGFloat = 4.5,
-        pierceCount: Int = 0
+        pierceCount: Int = 0,
+        ricochetCount: Int = 0
     ) {
         self.velocity = velocity
         self.damage = damage
         self.fromPlayer = fromPlayer
         self.isLaserPierce = (pierceCount > 0)
         self.remainingPierces = pierceCount
+        self.remainingRicochets = ricochetCount
 
         bulletShape = SKShapeNode(circleOfRadius: radius)
         bulletShape.fillColor = .white
@@ -50,6 +53,12 @@ final class ProjectileNode: SKNode {
         let currentSpeed = hypot(velocity.dx, velocity.dy) * 1.65
         let angle = atan2(targetPos.y - position.y, targetPos.x - position.x)
         velocity = CGVector(dx: cos(angle) * currentSpeed, dy: sin(angle) * currentSpeed)
+    }
+
+    func bounceToward(_ targetPos: CGPoint) {
+        let speed = hypot(velocity.dx, velocity.dy)
+        let angle = atan2(targetPos.y - position.y, targetPos.x - position.x)
+        velocity = CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed)
     }
 
     func update(dt: TimeInterval) {

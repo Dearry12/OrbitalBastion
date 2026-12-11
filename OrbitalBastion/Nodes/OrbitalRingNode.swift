@@ -6,8 +6,15 @@ final class OrbitalRingNode: SKNode {
     private let socketContainers: [SKNode]
 
     var angularVelocity: CGFloat = 0.0
-    var shieldArcAngle: CGFloat = .pi / 3.0 // 60 degrees protection arc
+    var shieldArcAngle: CGFloat = .pi / 3.0
     var fireRateMultiplier: CGFloat = 1.0
+
+    // Passive Upgrade States
+    var hasFrostNovaSpin: Bool = false
+    var accumulatedSpinAngle: CGFloat = 0.0
+    var hasOrbitBlades: Bool = false
+    private var orbitBladeAngle: CGFloat = 0.0
+    private let orbitBladesContainer = SKNode()
 
     init(radius: CGFloat = 112.0) {
         self.ringRadius = radius
@@ -20,6 +27,7 @@ final class OrbitalRingNode: SKNode {
 
         buildTrackVisuals()
         setupInitialSockets()
+        addChild(orbitBladesContainer)
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -85,19 +93,68 @@ final class OrbitalRingNode: SKNode {
     }
 
     func expandShieldArc(multiplier: CGFloat = 1.35) {
-        shieldArcAngle = min(.pi * 0.65, shieldArcAngle * multiplier)
+        shieldArcAngle = min(.pi * 0.68, shieldArcAngle * multiplier)
         for i in sockets.indices where sockets[i].attachment == .deflectorShield {
             rebuildSocketVisual(at: i)
         }
     }
 
-    func updateInertia(dt: TimeInterval) {
+    func enableOrbitBlades() {
+        guard !hasOrbitBlades else { return }
+        hasOrbitBlades = true
+        orbitBladesContainer.removeAllChildren()
+
+        for side in [-1.0, 1.0] {
+            let blade = SKShapeNode(rectOf: CGSize(width: 22, height: 6), cornerRadius: 3)
+            blade.fillColor = GamePalette.crimsonAlert
+            blade.strokeColor = .white
+            blade.lineWidth = 1.2
+            blade.glowWidth = 3.0
+            blade.position = CGPoint(x: CGFloat(side) * (ringRadius + 32.0), y: 0)
+            orbitBladesContainer.addChild(blade)
+        }
+    }
+
+    /// Memutar cincin dan mengembalikan true jika Frost Nova Spin terpicu (setiap 180 derajat / pi radian)
+    @discardableResult
+    func applyRotationDelta(_ delta: CGFloat) -> Bool {
+        zRotation += delta
+        if hasFrostNovaSpin {
+            accumulatedSpinAngle += abs(delta)
+            if accumulatedSpinAngle >= .pi {
+                accumulatedSpinAngle = 0.0
+                return true
+            }
+        }
+        return false
+    }
+
+    @discardableResult
+    func updateInertiaAndBlades(dt: TimeInterval) -> Bool {
+        var triggeredNova = false
         if abs(angularVelocity) > 0.001 {
-            zRotation += angularVelocity * CGFloat(dt)
+            let delta = angularVelocity * CGFloat(dt)
+            triggeredNova = applyRotationDelta(delta)
             angularVelocity *= pow(0.06, CGFloat(dt))
         } else {
             angularVelocity = 0
         }
+
+        if hasOrbitBlades {
+            orbitBladeAngle += 3.2 * CGFloat(dt)
+            orbitBladesContainer.zRotation = orbitBladeAngle
+        }
+        return triggeredNova
+    }
+
+    func orbitBladeWorldPositions() -> [CGPoint] {
+        guard hasOrbitBlades else { return [] }
+        let totalAngle = zRotation + orbitBladeAngle
+        let r = ringRadius + 32.0
+        return [
+            CGPoint(x: position.x + cos(totalAngle) * r, y: position.y + sin(totalAngle) * r),
+            CGPoint(x: position.x - cos(totalAngle) * r, y: position.y - sin(totalAngle) * r)
+        ]
     }
 
     func tickSocketCooldown(at index: Int, dt: TimeInterval) -> Bool {
@@ -185,18 +242,6 @@ final class OrbitalRingNode: SKNode {
                 body.strokeColor = .white
                 body.lineWidth = 1.2
                 container.addChild(body)
-
-                let barrelTop = SKShapeNode(rectOf: CGSize(width: 14, height: 3))
-                barrelTop.position = CGPoint(x: 12, y: 3.5)
-                barrelTop.fillColor = GamePalette.solarGold
-                barrelTop.strokeColor = .clear
-                container.addChild(barrelTop)
-
-                let barrelBot = SKShapeNode(rectOf: CGSize(width: 14, height: 3))
-                barrelBot.position = CGPoint(x: 12, y: -3.5)
-                barrelBot.fillColor = GamePalette.solarGold
-                barrelBot.strokeColor = .clear
-                container.addChild(barrelBot)
             }
             addSightline(to: container, length: 220, color: SKColor.orange.withAlphaComponent(0.14))
 

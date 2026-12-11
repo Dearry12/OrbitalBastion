@@ -15,8 +15,20 @@ final class GameScene: SKScene {
     private let totalWaves: Int = 5
     private var playerLevel: Int = 1
     private var currentEXP: Int = 0
-    private var expToNextLevel: Int = 100
+    private var expToNextLevel: Int = 95
     private var pulseCharge: CGFloat = 100.0
+
+    // Roguelike Build Stats (Modified by 12 Level-Up Cards)
+    private var keeperShotCount: Int = 1
+    private var keeperRicochetCount: Int = 0
+    private var keeperPierceCount: Int = 0
+    private var keeperCooldownInterval: TimeInterval = 0.50
+    private var vampiricHealPerLevel: Int = 0
+
+    // Level-Up Draft State
+    private var levelUpOverlay: LevelUpOverlayNode?
+    private var pendingLevelUps: Int = 0
+    private var isDraftPaused: Bool { levelUpOverlay != nil }
 
     // Combat Timers
     private var keeperFireTimer: TimeInterval = 0.0
@@ -44,7 +56,7 @@ final class GameScene: SKScene {
 
     override func didMove(to view: SKView) {
         backgroundColor = GamePalette.bgObsidian
-        arenaCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.52)
+        arenaCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.50)
 
         buildArenaBackdrop()
         buildCoreAndRing()
@@ -89,12 +101,13 @@ final class GameScene: SKScene {
     }
 
     private func buildHUD() {
-        let safeTop = view?.safeAreaInsets.top ?? 48.0
-        let hudY = size.height - safeTop - 28.0
+        // Ensure clean clearance below Dynamic Island on modern iPhones
+        let safeTop = max(view?.safeAreaInsets.top ?? 58.0, 58.0)
+        let hudY = size.height - safeTop - 26.0
 
         let hudBg = SKShapeNode(rectOf: CGSize(width: size.width - 28, height: 48), cornerRadius: 12)
         hudBg.position = CGPoint(x: size.width * 0.5, y: hudY)
-        hudBg.fillColor = SKColor.black.withAlphaComponent(0.55)
+        hudBg.fillColor = SKColor.black.withAlphaComponent(0.65)
         hudBg.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.35)
         hudBg.lineWidth = 1.2
         hudBg.zPosition = 50
@@ -202,6 +215,14 @@ final class GameScene: SKScene {
         guard let touch = touches.first else { return }
         let location = touch.location(in: self)
 
+        // Handle Level-Up Card Draft Selection first
+        if let overlay = levelUpOverlay {
+            if overlay.handleTap(at: location) {
+                lightHaptic.impactOccurred()
+            }
+            return
+        }
+
         if pulseButton.contains(location) && pulseCharge >= 100.0 {
             triggerOverdrivePulse()
             return
@@ -214,7 +235,7 @@ final class GameScene: SKScene {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard isDraggingRing, let touch = touches.first else { return }
+        guard !isDraftPaused, isDraggingRing, let touch = touches.first else { return }
         let location = touch.location(in: self)
         let currentAngle = atan2(location.y - arenaCenter.y, location.x - arenaCenter.x)
 
@@ -222,7 +243,9 @@ final class GameScene: SKScene {
         if delta > .pi { delta -= 2 * .pi }
         if delta < -.pi { delta += 2 * .pi }
 
-        orbitalRing.zRotation += delta
+        if orbitalRing.applyRotationDelta(delta) {
+            triggerFrostNovaRing()
+        }
 
         let dt = max(0.008, touch.timestamp - lastTouchTimestamp)
         orbitalRing.angularVelocity = delta / CGFloat(dt)
@@ -244,7 +267,6 @@ final class GameScene: SKScene {
         pulseLabel.text = "CHARGING PULSE..."
         pulseLabel.fontColor = .gray
 
-        // Knockback & damage all enemies within 230px of the Core
         for enemy in enemies where !enemy.isDead {
             let dx = enemy.position.x - arenaCenter.x
             let dy = enemy.position.y - arenaCenter.y
@@ -258,13 +280,102 @@ final class GameScene: SKScene {
         }
     }
 
+    private func triggerFrostNovaRing() {
+        let nova = SKShapeNode(circleOfRadius: orbitalRing.ringRadius)
+        nova.position = arenaCenter
+        nova.strokeColor = GamePalette.frostIce
+        nova.lineWidth = 4.0
+        nova.glowWidth = 4.0
+        nova.fillColor = GamePalette.frostIce.withAlphaComponent(0.12)
+        nova.zPosition = 18
+        addChild(nova)
+
+        nova.run(SKAction.sequence([
+            SKAction.group([SKAction.scale(to: 2.1, duration: 0.30), SKAction.fadeOut(withDuration: 0.30)]),
+            SKAction.removeFromParent()
+        ]))
+
+        for enemy in enemies where !enemy.isDead {
+            let dist = hypot(enemy.position.x - arenaCenter.x, enemy.position.y - arenaCenter.y)
+            if dist <= 240.0 {
+                enemy.applyChill(duration: 2.6)
+                _ = enemy.takeDamage(14, allowShatter: false)
+            }
+        }
+        spawnFloatingTag("FROST NOVA!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 135), color: GamePalette.frostIce)
+    }
+
+    // MARK: - Roguelike Level-Up Card Draft
+    private func presentNextLevelUpDraft() {
+        guard levelUpOverlay == nil, pendingLevelUps > 0 else { return }
+        pendingLevelUps -= 1
+        isDraggingRing = false
+
+        let choices = Array(UpgradeCatalog.allCards.shuffled().prefix(3))
+        let overlay = LevelUpOverlayNode(sceneSize: size, level: playerLevel, cards: choices)
+        overlay.onSelectCard = { [weak self] chosen in
+            self?.applyUpgradeCard(chosen)
+            self?.levelUpOverlay?.removeFromParent()
+            self?.levelUpOverlay = nil
+            self?.lastFrameTime = 0
+            if (self?.pendingLevelUps ?? 0) > 0 {
+                self?.presentNextLevelUpDraft()
+            }
+        }
+        levelUpOverlay = overlay
+        addChild(overlay)
+    }
+
+    private func applyUpgradeCard(_ card: UpgradeCard) {
+        switch card.id {
+        case "add_laser":
+            orbitalRing.mountOrUpgrade(.goldenLaser)
+        case "add_frost":
+            orbitalRing.mountOrUpgrade(.cyanFrost)
+        case "add_gatling":
+            orbitalRing.mountOrUpgrade(.rapidGatling)
+        case "turret_overclock":
+            orbitalRing.fireRateMultiplier += 0.25
+        case "keeper_triple":
+            keeperShotCount = min(5, keeperShotCount + 2)
+        case "keeper_ricochet":
+            keeperRicochetCount += 1
+        case "keeper_pierce":
+            keeperPierceCount += 2
+        case "keeper_haste":
+            keeperCooldownInterval = max(0.18, keeperCooldownInterval * 0.65)
+        case "frost_nova_spin":
+            orbitalRing.hasFrostNovaSpin = true
+        case "wide_shield":
+            orbitalRing.expandShieldArc(multiplier: 1.40)
+        case "orbit_blades":
+            orbitalRing.enableOrbitBlades()
+        case "vampiric_core":
+            vampiricHealPerLevel += 5
+            coreHP = min(maxCoreHP, coreHP + 20)
+            hpLabel.text = "♥ \(coreHP)%"
+        default:
+            break
+        }
+        spawnFloatingTag(card.title, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 70), color: card.accentColor)
+    }
+
     // MARK: - Main Update Loop
     override func update(_ currentTime: TimeInterval) {
+        if isDraftPaused {
+            lastFrameTime = currentTime
+            return
+        }
+
         let dt = lastFrameTime == 0 ? (1.0 / 60.0) : min(0.05, currentTime - lastFrameTime)
         lastFrameTime = currentTime
 
         if !isDraggingRing {
-            orbitalRing.updateInertia(dt: dt)
+            if orbitalRing.updateInertiaAndBlades(dt: dt) {
+                triggerFrostNovaRing()
+            }
+        } else if orbitalRing.hasOrbitBlades {
+            _ = orbitalRing.updateInertiaAndBlades(dt: 0)
         }
 
         if pulseCharge < 100.0 {
@@ -279,6 +390,7 @@ final class GameScene: SKScene {
         updateWaveSpawner(dt: dt)
         updateKeeperCombat(dt: dt)
         updateRingTurretsCombat(dt: dt)
+        updateOrbitBladesCombat(dt: dt)
         updateProjectiles(dt: dt)
         updateEnemies(dt: dt)
         cleanupDeadEntities()
@@ -320,21 +432,29 @@ final class GameScene: SKScene {
         keeper.aimToward(nearest.position)
 
         if keeperFireTimer <= 0 {
-            keeperFireTimer = 0.52
+            keeperFireTimer = keeperCooldownInterval
             let origin = keeper.keeperWorldPosition()
-            let angle = atan2(nearest.position.y - origin.y, nearest.position.x - origin.x)
+            let baseAngle = atan2(nearest.position.y - origin.y, nearest.position.x - origin.x)
             let speed: CGFloat = 460.0
-            let bolt = ProjectileNode(
-                position: origin,
-                velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
-                damage: 16,
-                fromPlayer: true,
-                color: GamePalette.cyanElectric,
-                radius: 4.5
-            )
-            bolt.zPosition = 20
-            projectiles.append(bolt)
-            addChild(bolt)
+            let spreadStep: CGFloat = 0.18
+
+            for i in 0..<keeperShotCount {
+                let offsetIndex = CGFloat(i) - CGFloat(keeperShotCount - 1) * 0.5
+                let angle = baseAngle + offsetIndex * spreadStep
+                let bolt = ProjectileNode(
+                    position: origin,
+                    velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
+                    damage: 16,
+                    fromPlayer: true,
+                    color: GamePalette.cyanElectric,
+                    radius: 4.5,
+                    pierceCount: keeperPierceCount,
+                    ricochetCount: keeperRicochetCount
+                )
+                bolt.zPosition = 20
+                projectiles.append(bolt)
+                addChild(bolt)
+            }
         }
     }
 
@@ -374,6 +494,19 @@ final class GameScene: SKScene {
         }
     }
 
+    private func updateOrbitBladesCombat(dt: TimeInterval) {
+        let bladePositions = orbitalRing.orbitBladeWorldPositions()
+        guard !bladePositions.isEmpty else { return }
+
+        for bladePos in bladePositions {
+            for enemy in enemies where !enemy.isDead {
+                if hypot(bladePos.x - enemy.position.x, bladePos.y - enemy.position.y) <= enemy.collisionRadius + 14.0 {
+                    _ = enemy.takeDamage(65.0 * CGFloat(dt), allowShatter: true)
+                }
+            }
+        }
+    }
+
     private func firePiercingLaserBeam(from origin: CGPoint, angle: CGFloat, damage: CGFloat) {
         let range: CGFloat = 290.0
         let endPoint = CGPoint(x: origin.x + cos(angle) * range, y: origin.y + sin(angle) * range)
@@ -409,7 +542,7 @@ final class GameScene: SKScene {
 
     private func fireFrostConePulse(from origin: CGPoint, angle: CGFloat, damage: CGFloat) {
         let coneRange: CGFloat = 165.0
-        let halfConeAngle: CGFloat = 0.42 // ~24 degrees each side
+        let halfConeAngle: CGFloat = 0.42
 
         let wave = SKShapeNode(circleOfRadius: 10)
         wave.position = origin
@@ -448,7 +581,11 @@ final class GameScene: SKScene {
                         if result.shattered {
                             spawnFloatingTag("SHATTER!", at: enemy.position, color: GamePalette.frostIce)
                         }
-                        if proj.remainingPierces > 0 {
+                        if proj.remainingRicochets > 0,
+                           let nextTarget = enemies.first(where: { !$0.isDead && $0 !== enemy && hypot($0.position.x - enemy.position.x, $0.position.y - enemy.position.y) < 180.0 }) {
+                            proj.remainingRicochets -= 1
+                            proj.bounceToward(nextTarget.position)
+                        } else if proj.remainingPierces > 0 {
                             proj.remainingPierces -= 1
                         } else {
                             proj.lifeTimer = 0
@@ -457,7 +594,6 @@ final class GameScene: SKScene {
                     }
                 }
             } else {
-                // Enemy projectile approaching ring -> check Deflector Shield Parry!
                 let distFromCenter = hypot(proj.position.x - arenaCenter.x, proj.position.y - arenaCenter.y)
                 if distFromCenter <= orbitalRing.ringRadius + 24.0 && distFromCenter >= orbitalRing.ringRadius - 12.0 {
                     let incomingAngle = atan2(proj.position.y - arenaCenter.y, proj.position.x - arenaCenter.x)
@@ -483,7 +619,6 @@ final class GameScene: SKScene {
         for enemy in enemies where !enemy.isDead {
             enemy.updateMovement(dt: dt, targetCenter: arenaCenter)
 
-            // Sniper Ranged Attack
             if enemy.type == .sniper {
                 enemy.shootCooldown -= dt
                 if enemy.shootCooldown <= 0 {
@@ -504,12 +639,10 @@ final class GameScene: SKScene {
                 }
             }
 
-            // Enemy reaching the Orbital Ring -> check Deflector Shield Knockback vs Core Breach
             let distFromCenter = hypot(enemy.position.x - arenaCenter.x, enemy.position.y - arenaCenter.y)
             if distFromCenter <= orbitalRing.ringRadius + enemy.collisionRadius {
                 let approachAngle = atan2(enemy.position.y - arenaCenter.y, enemy.position.x - arenaCenter.x)
                 if orbitalRing.isAngleProtectedByShield(approachAngle) && enemy.type != .boss {
-                    // Shield bash knocks back enemy and deals minor kinetic damage
                     enemy.position.x += cos(approachAngle) * 65.0
                     enemy.position.y += sin(approachAngle) * 65.0
                     _ = enemy.takeDamage(12, allowShatter: true)
@@ -540,20 +673,25 @@ final class GameScene: SKScene {
 
     private func gainEXP(_ amount: Int) {
         currentEXP += amount
+        var leveledUp = false
         while currentEXP >= expToNextLevel {
             currentEXP -= expToNextLevel
             playerLevel += 1
+            pendingLevelUps += 1
+            leveledUp = true
             expToNextLevel = Int(Double(expToNextLevel) * 1.25)
             levelLabel.text = "LVL \(playerLevel)"
 
-            // Auto-mount/upgrade a random attachment for Sesi 2 testing (will be replaced by 3-Card Draft in Sesi 3!)
-            let pool: [RingAttachmentType] = [.goldenLaser, .cyanFrost, .rapidGatling, .deflectorShield]
-            if let pick = pool.randomElement() {
-                orbitalRing.mountOrUpgrade(pick)
-                spawnFloatingTag("LVL \(playerLevel): +\(pick.rawValue.uppercased())", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 60), color: GamePalette.solarGold)
+            if vampiricHealPerLevel > 0 {
+                coreHP = min(maxCoreHP, coreHP + vampiricHealPerLevel)
+                hpLabel.text = "♥ \(coreHP)%"
             }
         }
         expFillBar.xScale = max(0.05, CGFloat(currentEXP) / CGFloat(expToNextLevel))
+
+        if leveledUp {
+            presentNextLevelUpDraft()
+        }
     }
 
     private func applyCoreDamage(_ dmg: Int) {
