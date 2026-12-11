@@ -17,7 +17,7 @@ final class GameScene: SKScene {
     private var supplyDroneHP: CGFloat = 0
     private var supplyDroneVelocity: CGVector = .zero
 
-    // Boss Relic Chest Drop (Muncul fisik di arena saat Boss kalah!)
+    // Boss Relic Chest Drop (Muncul fisik di arena saat Boss kalah)
     private var bossRelicChestNode: SKNode?
     private var bossRelicAutoCollectTimer: TimeInterval = 0.0
 
@@ -77,6 +77,7 @@ final class GameScene: SKScene {
     private var expFillBar: SKShapeNode!
     private var pauseButton: SKShapeNode!
     private var pulseButton: SKShapeNode!
+    private var pulseFillBar: SKShapeNode!
     private var pulseLabel: SKLabelNode!
 
     // One-Thumb Polar Touch Tracking
@@ -262,6 +263,8 @@ final class GameScene: SKScene {
 
     private func buildBottomGestureGuide() {
         let bottomY: CGFloat = 92.0
+        let btnWidth: CGFloat = 244.0
+        let btnHeight: CGFloat = 46.0
 
         let guideText = SKLabelNode(fontNamed: "AvenirNext-Medium")
         guideText.text = "◄ SWIPE RING TO AIM TURRETS & PARRY  •  TAP ORBS TO INTERCEPT ►"
@@ -271,24 +274,60 @@ final class GameScene: SKScene {
         guideText.zPosition = 40
         addChild(guideText)
 
-        pulseButton = SKShapeNode(rectOf: CGSize(width: 224, height: 44), cornerRadius: 22)
+        // Outer Frame Tombol Overdrive
+        pulseButton = SKShapeNode(rectOf: CGSize(width: btnWidth, height: btnHeight), cornerRadius: btnHeight * 0.5)
         pulseButton.name = "pulse_button"
         pulseButton.position = CGPoint(x: size.width * 0.5, y: bottomY)
-        pulseButton.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.20)
+        pulseButton.fillColor = GamePalette.cardSurface
         pulseButton.strokeColor = GamePalette.cyanElectric
         pulseButton.lineWidth = 1.8
+        pulseButton.glowWidth = 2.5
         pulseButton.zPosition = 50
         addChild(pulseButton)
 
+        // Inner Charge Fill Bar (Mengisi dari Kiri ke Kanan sesuai % Kapasitas)
+        let innerWidth = btnWidth - 8.0
+        let innerHeight = btnHeight - 8.0
+        let fillRect = CGRect(x: 0, y: -innerHeight * 0.5, width: innerWidth, height: innerHeight)
+        pulseFillBar = SKShapeNode(rect: fillRect, cornerRadius: innerHeight * 0.5)
+        pulseFillBar.name = "pulse_button"
+        pulseFillBar.position = CGPoint(x: (size.width * 0.5) - innerWidth * 0.5, y: bottomY)
+        pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.32)
+        pulseFillBar.strokeColor = .clear
+        pulseFillBar.xScale = 1.0
+        pulseFillBar.zPosition = 51
+        addChild(pulseFillBar)
+
+        // Label Status & Persentase Kapasitas
         pulseLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         pulseLabel.name = "pulse_button"
-        pulseLabel.text = "OVERDRIVE PULSE READY"
-        pulseLabel.fontSize = 12
-        pulseLabel.fontColor = GamePalette.cyanElectric
+        pulseLabel.text = "⚡ OVERDRIVE PULSE (100%)"
+        pulseLabel.fontSize = 11.8
+        pulseLabel.fontColor = .white
         pulseLabel.verticalAlignmentMode = .center
         pulseLabel.position = pulseButton.position
-        pulseLabel.zPosition = 51
+        pulseLabel.zPosition = 52
         addChild(pulseLabel)
+    }
+
+    private func updateOverdriveBarUI() {
+        let ratio = min(1.0, max(0.02, pulseCharge / 100.0))
+        pulseFillBar.xScale = ratio
+
+        let pct = Int(pulseCharge)
+        if pulseCharge >= 100.0 {
+            pulseButton.strokeColor = GamePalette.cyanElectric
+            pulseButton.glowWidth = 2.5
+            pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.34)
+            pulseLabel.text = "⚡ OVERDRIVE PULSE (100%)"
+            pulseLabel.fontColor = .white
+        } else {
+            pulseButton.strokeColor = GamePalette.ringMetal
+            pulseButton.glowWidth = 0.0
+            pulseFillBar.fillColor = GamePalette.solarGold.withAlphaComponent(0.28)
+            pulseLabel.text = "CHARGING PULSE... \(pct)%"
+            pulseLabel.fontColor = SKColor(white: 0.85, alpha: 1.0)
+        }
     }
 
     // MARK: - 15-Wave Setup & Boss Milestones (Wave 5, 10, 15)
@@ -341,7 +380,7 @@ final class GameScene: SKScene {
         worldLayer.addChild(enemy)
     }
 
-    // MARK: - Boss Relic Drop Chest (Muncul Saat Boss Kalah!)
+    // MARK: - Boss Relic Drop Chest (Muncul Saat Boss Kalah)
     private func spawnBossRelicChest(at pos: CGPoint) {
         bossRelicChestNode?.removeFromParent()
 
@@ -386,7 +425,6 @@ final class GameScene: SKScene {
         chest.removeFromParent()
         bossRelicChestNode = nil
 
-        // Hadiah fisik dari Boss Relic: +30 HP, +1 Reroll, & 1 Draft Kartu RARE/EPIC!
         coreHP = min(maxCoreHP, coreHP + 30)
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
         rerollsRemaining += 1
@@ -462,6 +500,7 @@ final class GameScene: SKScene {
         coreHP = min(maxCoreHP, coreHP + 25)
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
         pulseCharge = min(100.0, pulseCharge + 35.0)
+        updateOverdriveBarUI()
         score += 120
 
         SoundEngine.shared.play(.levelUp)
@@ -508,7 +547,6 @@ final class GameScene: SKScene {
 
         let worldLocation = convert(sceneLocation, to: worldLayer)
 
-        // Cek jika pemain men-tap Boss Relic Chest secara langsung
         if let chest = bossRelicChestNode,
            hypot(chest.position.x - worldLocation.x, chest.position.y - worldLocation.y) <= 48.0 {
             collectBossRelicChest()
@@ -624,14 +662,11 @@ final class GameScene: SKScene {
     // MARK: - Active Abilities
     private func triggerOverdrivePulse() {
         pulseCharge = 0.0
+        updateOverdriveBarUI()
         keeper.triggerPulseVFX()
         SoundEngine.shared.play(.overdrivePulse)
         triggerScreenShake(intensity: 7.5, duration: 0.30)
         heavyHaptic.impactOccurred()
-
-        pulseButton.strokeColor = GamePalette.ringMetal
-        pulseLabel.text = "CHARGING PULSE..."
-        pulseLabel.fontColor = .gray
 
         for proj in projectiles where !proj.fromPlayer && proj.lifeTimer > 0 {
             if hypot(proj.position.x - arenaCenter.x, proj.position.y - arenaCenter.y) < 320.0 {
@@ -822,11 +857,7 @@ final class GameScene: SKScene {
 
         if pulseCharge < 100.0 {
             pulseCharge = min(100.0, pulseCharge + pulseRechargeRate * CGFloat(dt))
-            if pulseCharge >= 100.0 {
-                pulseButton.strokeColor = GamePalette.cyanElectric
-                pulseLabel.text = "OVERDRIVE PULSE READY"
-                pulseLabel.fontColor = GamePalette.cyanElectric
-            }
+            updateOverdriveBarUI()
         }
 
         updateWaveSpawner(dt: dt)
@@ -1202,6 +1233,7 @@ final class GameScene: SKScene {
                         )
                         proj.deflectToward(targetPos)
                         pulseCharge = min(100.0, pulseCharge + 22.0)
+                        updateOverdriveBarUI()
                         score += 30
                         orbitalRing.triggerShieldImpactFlash()
                         spawnImpactSparks(at: proj.position, color: GamePalette.cyanElectric, count: 8)
@@ -1344,7 +1376,6 @@ final class GameScene: SKScene {
                 waveDefeatedEnemies += 1
                 updateWaveProgressBar()
 
-                // EXP bertambah seiring kemajuan gelombang agar leveling tetap terasa lancar
                 let waveEXPBonus = Int(Double(enemy.expReward) * (1.0 + Double(currentWave - 1) * 0.08))
                 score += waveEXPBonus * 5
                 gainEXP(waveEXPBonus)
@@ -1369,7 +1400,6 @@ final class GameScene: SKScene {
             pendingLevelUps += 1
             leveledUp = true
 
-            // Smooth Escalating EXP Curve: lancar di awal, makin menantang di level tinggi
             expToNextLevel = Int(Double(expToNextLevel) * 1.22) + (playerLevel * 8)
             levelLabel.text = "LVL \(playerLevel)"
 
