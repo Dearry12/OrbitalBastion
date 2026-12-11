@@ -17,37 +17,42 @@ final class GameScene: SKScene {
     private var supplyDroneHP: CGFloat = 0
     private var supplyDroneVelocity: CGVector = .zero
 
-    // Game & Score State (Includes Permanent Workshop Upgrades)
+    // Boss Relic Chest Drop (Muncul fisik di arena saat Boss kalah!)
+    private var bossRelicChestNode: SKNode?
+    private var bossRelicAutoCollectTimer: TimeInterval = 0.0
+
+    // Game & Score State (15-Wave Escalation + Permanent Workshop Upgrades)
     private var coreHP: Int = 120 + SaveManager.shared.bonusCoreHP
     private let maxCoreHP: Int = 120 + SaveManager.shared.bonusCoreHP
     private var currentWave: Int = 1
-    private let totalWaves: Int = 5
-    private var waveTotalEnemies: Int = 10
+    private let totalWaves: Int = 15
+    private var waveTotalEnemies: Int = 8
     private var waveDefeatedEnemies: Int = 0
 
     private var playerLevel: Int = 1
     private var currentEXP: Int = 0
-    private var expToNextLevel: Int = 70
+    private var expToNextLevel: Int = 50
     private var pulseCharge: CGFloat = 100.0
     private var pulseRechargeRate: CGFloat = 11.0
     private var score: Int = 0
     private var defeatCount: Int = 0
     private var isGameOver: Bool = false
 
-    // Roguelike Build Stats (Starts with Balanced Keeper Only!)
+    // Roguelike Build Stats (Keeper = Support/Finisher, Ring Turrets = Primary DPS)
     private var keeperShotCount: Int = 1
     private var keeperRicochetCount: Int = 0
     private var keeperPierceCount: Int = 0
-    private var keeperDamage: CGFloat = 24.0 * SaveManager.shared.bonusKeeperDamageMultiplier
-    private var keeperCooldownInterval: TimeInterval = 0.36
+    private var keeperDamage: CGFloat = 15.0 * SaveManager.shared.bonusKeeperDamageMultiplier
+    private var keeperCooldownInterval: TimeInterval = 0.48
     private var vampiricHealPerLevel: Int = 0
     private var acquiredUpgrades: [AcquiredUpgradeEntry] = []
 
-    // Modal Overlays
+    // Modal Overlays & Draft Queues
     private var levelUpOverlay: LevelUpOverlayNode?
     private var pauseOverlay: PauseOverlayNode?
     private var endSummaryOverlay: SKNode?
     private var pendingLevelUps: Int = 0
+    private var pendingBossRelicDrafts: Int = 0
     private var rerollsRemaining: Int = 2 + SaveManager.shared.bonusRerolls
     private var isPausedByModal: Bool {
         levelUpOverlay != nil || pauseOverlay != nil || endSummaryOverlay != nil
@@ -56,11 +61,11 @@ final class GameScene: SKScene {
     // Combat & Fairness Timers
     private var keeperFireTimer: TimeInterval = 0.0
     private var waveSpawnTimer: TimeInterval = 0.0
-    private var enemiesRemainingToSpawn: Int = 10
+    private var enemiesRemainingToSpawn: Int = 8
     private var waveClearDelayTimer: TimeInterval = 0.0
-    private var bossVolleyTimer: TimeInterval = 4.5
+    private var bossVolleyTimer: TimeInterval = 4.0
     private var globalEnemyShotLockout: TimeInterval = 0.0
-    private var supplyDroneSpawnTimer: TimeInterval = 14.0
+    private var supplyDroneSpawnTimer: TimeInterval = 16.0
     private var radarPulseTimer: TimeInterval = 0.0
     private var bladeTrailTimer: TimeInterval = 0.0
 
@@ -180,7 +185,6 @@ final class GameScene: SKScene {
         hudBg.zPosition = 50
         addChild(hudBg)
 
-        // Core HP (Left)
         hpLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
         hpLabel.fontSize = 12.5
@@ -190,9 +194,8 @@ final class GameScene: SKScene {
         hpLabel.zPosition = 55
         addChild(hpLabel)
 
-        // Wave Title + Wave Completion Progress Bar (Center)
         waveLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        waveLabel.text = "WAVE 01 / 05"
+        waveLabel.text = "WAVE 01 / 15"
         waveLabel.fontSize = 12.5
         waveLabel.fontColor = .white
         waveLabel.position = CGPoint(x: capsuleCenterX + 4, y: hudY + 4)
@@ -215,7 +218,6 @@ final class GameScene: SKScene {
         waveProgressFill.zPosition = 56
         addChild(waveProgressFill)
 
-        // Player Level + EXP Bar (Right)
         let rightEdge = 14.0 + capsuleWidth - 12.0
         levelLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         levelLabel.text = "LVL 1"
@@ -241,7 +243,6 @@ final class GameScene: SKScene {
         expFillBar.zPosition = 56
         addChild(expFillBar)
 
-        // Pause Button (Top Right)
         pauseButton = SKShapeNode(rectOf: CGSize(width: pauseBtnSize, height: 50), cornerRadius: 14)
         pauseButton.position = CGPoint(x: size.width - 14.0 - pauseBtnSize * 0.5, y: hudY)
         pauseButton.fillColor = GamePalette.cardSurface
@@ -263,8 +264,8 @@ final class GameScene: SKScene {
         let bottomY: CGFloat = 92.0
 
         let guideText = SKLabelNode(fontNamed: "AvenirNext-Medium")
-        guideText.text = "◄ SWIPE RING TO PARRY  •  TAP ORBS TO INTERCEPT ►"
-        guideText.fontSize = 10.5
+        guideText.text = "◄ SWIPE RING TO AIM TURRETS & PARRY  •  TAP ORBS TO INTERCEPT ►"
+        guideText.fontSize = 10.0
         guideText.fontColor = SKColor.lightGray.withAlphaComponent(0.78)
         guideText.position = CGPoint(x: size.width * 0.5, y: bottomY + 44)
         guideText.zPosition = 40
@@ -290,23 +291,32 @@ final class GameScene: SKScene {
         addChild(pulseLabel)
     }
 
-    // MARK: - Wave Setup & Progress Tracking
+    // MARK: - 15-Wave Setup & Boss Milestones (Wave 5, 10, 15)
     private func setupWave(_ wave: Int) {
         currentWave = wave
         waveLabel.text = String(format: "WAVE %02d / %02d", currentWave, totalWaves)
 
-        let regularCount = (wave == 5) ? 6 : (7 + wave * 3)
+        let isBossWave = (wave % 5 == 0)
+        let regularCount = isBossWave ? (5 + wave / 2) : (6 + wave * 2)
         enemiesRemainingToSpawn = regularCount
-        waveTotalEnemies = regularCount + (wave == 5 ? 1 : 0)
+        waveTotalEnemies = regularCount + (isBossWave ? 1 : 0)
         waveDefeatedEnemies = 0
         updateWaveProgressBar()
 
-        waveSpawnTimer = 0.7
+        waveSpawnTimer = 0.75
 
-        if wave == 5 {
-            triggerScreenShake(intensity: 6.0, duration: 0.35)
-            spawnFloatingTag("BOSS: ECLIPSE HARBINGER", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 155), color: GamePalette.crimsonAlert)
-            spawnEnemy(type: .boss)
+        if isBossWave {
+            let bossTier = wave / 5
+            let bossTitle: String
+            switch bossTier {
+            case 1:  bossTitle = "WAVE 5 BOSS: VANGUARD WARDEN"
+            case 2:  bossTitle = "WAVE 10 ELITE: ASTRAL DREADNOUGHT"
+            default: bossTitle = "FINAL APEX: ECLIPSE HARBINGER"
+            }
+
+            triggerScreenShake(intensity: 6.5, duration: 0.35)
+            spawnFloatingTag(bossTitle, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 155), color: GamePalette.crimsonAlert)
+            spawnEnemy(type: .boss, bossTier: bossTier)
         }
     }
 
@@ -315,11 +325,13 @@ final class GameScene: SKScene {
         waveProgressFill.run(SKAction.scaleX(to: ratio, duration: 0.14))
     }
 
-    private func spawnEnemy(type: EnemyType) {
+    private func spawnEnemy(type: EnemyType, bossTier: Int = 1) {
         let angle = CGFloat.random(in: 0..<(2 * .pi))
         let spawnRadius = (max(size.width, size.height) * 0.58) / worldZoomScale
-        let waveScale = selectedStage.enemyScale * (1.0 + CGFloat(currentWave - 1) * 0.15)
-        let enemy = EnemyNode(type: type, waveScale: waveScale)
+        let progressionScale = 1.0 + CGFloat(currentWave - 1) * 0.16 + CGFloat(max(0, currentWave - 8)) * 0.08
+        let waveScale = selectedStage.enemyScale * progressionScale
+
+        let enemy = EnemyNode(type: type, waveScale: waveScale, bossTier: bossTier)
         enemy.position = CGPoint(
             x: arenaCenter.x + cos(angle) * spawnRadius,
             y: arenaCenter.y + sin(angle) * spawnRadius
@@ -327,6 +339,66 @@ final class GameScene: SKScene {
         enemy.zPosition = 15
         enemies.append(enemy)
         worldLayer.addChild(enemy)
+    }
+
+    // MARK: - Boss Relic Drop Chest (Muncul Saat Boss Kalah!)
+    private func spawnBossRelicChest(at pos: CGPoint) {
+        bossRelicChestNode?.removeFromParent()
+
+        let chest = SKNode()
+        chest.position = pos
+        chest.zPosition = 30
+
+        let aura = SKShapeNode(circleOfRadius: 28)
+        aura.fillColor = GamePalette.epicAmethyst.withAlphaComponent(0.28)
+        aura.strokeColor = GamePalette.solarGold
+        aura.lineWidth = 2.0
+        aura.glowWidth = 5.0
+        aura.run(SKAction.repeatForever(SKAction.sequence([
+            SKAction.scale(to: 1.25, duration: 0.4),
+            SKAction.scale(to: 0.92, duration: 0.4)
+        ])))
+        chest.addChild(aura)
+
+        let box = SKShapeNode(rectOf: CGSize(width: 26, height: 22), cornerRadius: 6)
+        box.fillColor = GamePalette.solarGold
+        box.strokeColor = .white
+        box.lineWidth = 2.0
+        chest.addChild(box)
+
+        let tag = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        tag.text = "BOSS RELIC!"
+        tag.fontSize = 10
+        tag.fontColor = GamePalette.solarGold
+        tag.position = CGPoint(x: 0, y: 24)
+        chest.addChild(tag)
+
+        worldLayer.addChild(chest)
+        bossRelicChestNode = chest
+        bossRelicAutoCollectTimer = 2.4
+
+        spawnFloatingTag("BOSS RELIC DROPPED! (TAP OR WAIT)", at: convert(pos, from: worldLayer), color: GamePalette.solarGold)
+    }
+
+    private func collectBossRelicChest() {
+        guard let chest = bossRelicChestNode else { return }
+        let pos = chest.position
+        chest.removeFromParent()
+        bossRelicChestNode = nil
+
+        // Hadiah fisik dari Boss Relic: +30 HP, +1 Reroll, & 1 Draft Kartu RARE/EPIC!
+        coreHP = min(maxCoreHP, coreHP + 30)
+        hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        rerollsRemaining += 1
+        score += 500
+
+        SoundEngine.shared.play(.levelUp)
+        heavyHaptic.impactOccurred()
+        spawnImpactSparks(at: pos, color: GamePalette.epicAmethyst, count: 22)
+        spawnFloatingTag("RELIC OPENED! +30 HP & +1 REROLL", at: convert(pos, from: worldLayer), color: GamePalette.epicAmethyst)
+
+        pendingBossRelicDrafts += 1
+        presentNextAvailableDraft()
     }
 
     // MARK: - Gold Supply Drone Mid-Wave Event
@@ -394,8 +466,8 @@ final class GameScene: SKScene {
 
         SoundEngine.shared.play(.levelUp)
         spawnImpactSparks(at: pos, color: GamePalette.solarGold, count: 16)
-        spawnFloatingTag("+25 HP & +45 EXP!", at: convert(pos, from: worldLayer), color: GamePalette.emeraldPassive)
-        gainEXP(45)
+        spawnFloatingTag("+25 HP & +55 EXP!", at: convert(pos, from: worldLayer), color: GamePalette.emeraldPassive)
+        gainEXP(55)
     }
 
     // MARK: - Touch Controls
@@ -435,6 +507,13 @@ final class GameScene: SKScene {
         }
 
         let worldLocation = convert(sceneLocation, to: worldLayer)
+
+        // Cek jika pemain men-tap Boss Relic Chest secara langsung
+        if let chest = bossRelicChestNode,
+           hypot(chest.position.x - worldLocation.x, chest.position.y - worldLocation.y) <= 48.0 {
+            collectBossRelicChest()
+            return
+        }
 
         if let tappedEnemyProj = projectiles.first(where: {
             !$0.fromPlayer && $0.lifeTimer > 0 && hypot($0.position.x - worldLocation.x, $0.position.y - worldLocation.y) <= 42.0
@@ -512,7 +591,7 @@ final class GameScene: SKScene {
         let pause = PauseOverlayNode(
             sceneSize: size,
             stageTitle: selectedStage.title,
-            waveText: waveLabel.text ?? "WAVE 01 / 05",
+            waveText: waveLabel.text ?? "WAVE 01 / 15",
             statsSummary: statsText,
             acquiredUpgrades: acquiredUpgrades
         )
@@ -566,11 +645,11 @@ final class GameScene: SKScene {
             let dy = enemy.position.y - arenaCenter.y
             let dist = hypot(dx, dy)
             if dist < 290.0 && dist > 1.0 {
-                let pushDist: CGFloat = (enemy.type == .boss) ? 28.0 : 90.0
+                let pushDist: CGFloat = (enemy.type == .boss) ? 24.0 : 88.0
                 enemy.position.x += (dx / dist) * pushDist
                 enemy.position.y += (dy / dist) * pushDist
                 enemy.applyChill(duration: 2.2)
-                _ = enemy.takeDamage(42, allowShatter: true)
+                _ = enemy.takeDamage(38, allowShatter: true)
             }
         }
     }
@@ -601,13 +680,13 @@ final class GameScene: SKScene {
             let dist = hypot(enemy.position.x - arenaCenter.x, enemy.position.y - arenaCenter.y)
             if dist <= 275.0 {
                 enemy.applyChill(duration: 2.6)
-                _ = enemy.takeDamage(16, allowShatter: false)
+                _ = enemy.takeDamage(18, allowShatter: false)
             }
         }
         spawnFloatingTag("FROST NOVA!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 135), color: GamePalette.frostIce)
     }
 
-    // MARK: - Roguelike Level-Up Card Draft (Weighted Common / Rare / Epic)
+    // MARK: - Roguelike Level-Up & Boss Relic Draft
     private func buildEligibleCardPool() -> [UpgradeCard] {
         return UpgradeCatalog.allCards.filter { card in
             if (card.id == "turret_overclock" || card.id == "turret_caliber" || card.id == "turret_multishot") && !orbitalRing.hasAnyTurret {
@@ -622,14 +701,30 @@ final class GameScene: SKScene {
         }
     }
 
-    private func presentNextLevelUpDraft() {
-        guard levelUpOverlay == nil, pendingLevelUps > 0 else { return }
-        pendingLevelUps -= 1
+    private func presentNextAvailableDraft() {
+        guard levelUpOverlay == nil else { return }
+
+        let isBossRelic: Bool
+        if pendingBossRelicDrafts > 0 {
+            pendingBossRelicDrafts -= 1
+            isBossRelic = true
+        } else if pendingLevelUps > 0 {
+            pendingLevelUps -= 1
+            isBossRelic = false
+        } else {
+            return
+        }
+
         isDraggingRing = false
         SoundEngine.shared.play(.levelUp)
 
         let pool = buildEligibleCardPool()
-        let choices = UpgradeCatalog.drawDraft(from: pool, count: 3)
+        let choices = UpgradeCatalog.drawDraft(
+            from: pool,
+            count: 3,
+            playerLevel: playerLevel,
+            bossRewardOnly: isBossRelic
+        )
         let overlay = LevelUpOverlayNode(
             sceneSize: size,
             level: playerLevel,
@@ -639,16 +734,19 @@ final class GameScene: SKScene {
         overlay.onRequestReroll = { [weak self] in
             guard let self = self, self.rerollsRemaining > 0 else { return [] }
             self.rerollsRemaining -= 1
-            return UpgradeCatalog.drawDraft(from: self.buildEligibleCardPool(), count: 3)
+            return UpgradeCatalog.drawDraft(
+                from: self.buildEligibleCardPool(),
+                count: 3,
+                playerLevel: self.playerLevel,
+                bossRewardOnly: isBossRelic
+            )
         }
         overlay.onSelectCard = { [weak self] chosen in
             self?.applyUpgradeCard(chosen)
             self?.levelUpOverlay?.removeFromParent()
             self?.levelUpOverlay = nil
             self?.lastFrameTime = 0
-            if (self?.pendingLevelUps ?? 0) > 0 {
-                self?.presentNextLevelUpDraft()
-            }
+            self?.presentNextAvailableDraft()
         }
         levelUpOverlay = overlay
         addChild(overlay)
@@ -666,13 +764,13 @@ final class GameScene: SKScene {
         case "mount_laser":      orbitalRing.mountOrUpgrade(.goldenLaser)
         case "mount_frost":      orbitalRing.mountOrUpgrade(.cyanFrost)
         case "mount_shield":     orbitalRing.mountOrUpgrade(.deflectorShield)
-        case "turret_overclock": orbitalRing.fireRateMultiplier += 0.32
-        case "turret_caliber":   orbitalRing.turretDamageMultiplier += 0.38
+        case "turret_overclock": orbitalRing.fireRateMultiplier += 0.34
+        case "turret_caliber":   orbitalRing.turretDamageMultiplier += 0.40
         case "turret_multishot": orbitalRing.turretExtraProjectiles = min(3, orbitalRing.turretExtraProjectiles + 1)
         case "wide_shield":      orbitalRing.expandShieldArc(multiplier: 1.45)
         case "keeper_triple":    keeperShotCount = min(5, keeperShotCount + 2)
-        case "keeper_haste":     keeperCooldownInterval = max(0.15, keeperCooldownInterval * 0.70)
-        case "keeper_power":     keeperDamage *= 1.38
+        case "keeper_haste":     keeperCooldownInterval = max(0.20, keeperCooldownInterval * 0.74)
+        case "keeper_power":     keeperDamage *= 1.32
         case "keeper_ricochet":  keeperRicochetCount += 1
         case "orbit_blades":     orbitalRing.enableOrbitBlades()
         case "frost_nova_spin":  orbitalRing.hasFrostNovaSpin = true
@@ -695,6 +793,14 @@ final class GameScene: SKScene {
 
         let dt = lastFrameTime == 0 ? (1.0 / 60.0) : min(0.05, currentTime - lastFrameTime)
         lastFrameTime = currentTime
+
+        if bossRelicChestNode != nil {
+            bossRelicAutoCollectTimer -= dt
+            if bossRelicAutoCollectTimer <= 0 {
+                collectBossRelicChest()
+                return
+            }
+        }
 
         if globalEnemyShotLockout > 0 {
             globalEnemyShotLockout = max(0, globalEnemyShotLockout - dt)
@@ -756,18 +862,18 @@ final class GameScene: SKScene {
             waveSpawnTimer -= dt
             if waveSpawnTimer <= 0 {
                 enemiesRemainingToSpawn -= 1
-                waveSpawnTimer = max(0.75, 1.60 - Double(currentWave) * 0.14)
+                waveSpawnTimer = max(0.68, 1.58 - Double(currentWave) * 0.06)
 
                 let roll = Int.random(in: 1...100)
-                if currentWave >= 3 && roll <= 20 {
+                if currentWave >= 4 && roll <= 22 {
                     spawnEnemy(type: .golem)
-                } else if currentWave >= 2 && roll <= 38 {
+                } else if currentWave >= 2 && roll <= 42 {
                     spawnEnemy(type: .sniper)
                 } else {
                     spawnEnemy(type: .swarmer)
                 }
             }
-        } else if enemies.isEmpty {
+        } else if enemies.isEmpty && bossRelicChestNode == nil {
             waveClearDelayTimer += dt
             if waveClearDelayTimer >= 1.2 {
                 waveClearDelayTimer = 0.0
@@ -784,7 +890,7 @@ final class GameScene: SKScene {
         keeperFireTimer -= dt
 
         let incomingDangerOrb = projectiles
-            .filter { !$0.fromPlayer && $0.lifeTimer > 0 && hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) < 230.0 }
+            .filter { !$0.fromPlayer && $0.lifeTimer > 0 && hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) < 210.0 }
             .min { hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) < hypot($1.position.x - arenaCenter.x, $1.position.y - arenaCenter.y) }
 
         let targetPoint: CGPoint?
@@ -808,10 +914,10 @@ final class GameScene: SKScene {
             keeperFireTimer = keeperCooldownInterval
             SoundEngine.shared.play(.keeperShot)
             let origin = keeper.keeperWorldPosition()
-            spawnMuzzleFlash(at: origin, color: GamePalette.cyanElectric, radius: 7.0)
+            spawnMuzzleFlash(at: origin, color: GamePalette.cyanElectric, radius: 6.0)
 
             let baseAngle = atan2(aimTarget.y - origin.y, aimTarget.x - origin.x)
-            let speed: CGFloat = 560.0
+            let speed: CGFloat = 520.0
             let spreadStep: CGFloat = 0.16
 
             for i in 0..<keeperShotCount {
@@ -823,7 +929,7 @@ final class GameScene: SKScene {
                     damage: keeperDamage,
                     fromPlayer: true,
                     color: GamePalette.cyanElectric,
-                    radius: 4.8,
+                    radius: 4.5,
                     pierceCount: keeperPierceCount,
                     ricochetCount: keeperRicochetCount
                 )
@@ -843,7 +949,7 @@ final class GameScene: SKScene {
             let baseAngle = orbitalRing.worldAngleForSocket(i)
             let tier = orbitalRing.sockets[i].tier
             let isEvolvedTier3 = (tier >= 3)
-            let tierMultiplier = (1.0 + CGFloat(tier - 1) * 0.35) * orbitalRing.turretDamageMultiplier
+            let tierMultiplier = (1.0 + CGFloat(tier - 1) * 0.45) * orbitalRing.turretDamageMultiplier
             orbitalRing.triggerTurretRecoil(at: i)
 
             let shotCount = 1 + orbitalRing.turretExtraProjectiles + (isEvolvedTier3 ? 1 : 0)
@@ -853,17 +959,17 @@ final class GameScene: SKScene {
             case .rapidGatling:
                 let bulletColor: SKColor = isEvolvedTier3 ? GamePalette.solarGold : .orange
                 spawnMuzzleFlash(at: muzzlePos, color: bulletColor, radius: 6.5)
-                let speed: CGFloat = 580.0
+                let speed: CGFloat = 600.0
                 for s in 0..<shotCount {
                     let offset = (CGFloat(s) - CGFloat(shotCount - 1) * 0.5) * spread
                     let angle = baseAngle + offset
                     let proj = ProjectileNode(
                         position: muzzlePos,
                         velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
-                        damage: 16 * tierMultiplier,
+                        damage: 20 * tierMultiplier,
                         fromPlayer: true,
                         color: bulletColor,
-                        radius: isEvolvedTier3 ? 4.6 : 4.0,
+                        radius: isEvolvedTier3 ? 4.6 : 4.2,
                         pierceCount: isEvolvedTier3 ? 1 : 0
                     )
                     proj.zPosition = 20
@@ -876,11 +982,11 @@ final class GameScene: SKScene {
                 triggerScreenShake(intensity: 2.5, duration: 0.12)
                 for s in 0..<shotCount {
                     let offset = (CGFloat(s) - CGFloat(shotCount - 1) * 0.5) * 0.12
-                    firePiercingLaserBeam(from: muzzlePos, angle: baseAngle + offset, damage: 48 * tierMultiplier)
+                    firePiercingLaserBeam(from: muzzlePos, angle: baseAngle + offset, damage: 58 * tierMultiplier)
                 }
 
             case .cyanFrost:
-                fireFrostConePulse(from: muzzlePos, angle: baseAngle, damage: 15 * tierMultiplier)
+                fireFrostConePulse(from: muzzlePos, angle: baseAngle, damage: 19 * tierMultiplier)
 
             case .deflectorShield:
                 break
@@ -919,14 +1025,14 @@ final class GameScene: SKScene {
 
             for enemy in enemies where !enemy.isDead {
                 if hypot(bladePos.x - enemy.position.x, bladePos.y - enemy.position.y) <= enemy.collisionRadius + 16.0 {
-                    _ = enemy.takeDamage(75.0 * CGFloat(dt), allowShatter: true)
+                    _ = enemy.takeDamage(85.0 * CGFloat(dt), allowShatter: true)
                 }
             }
         }
     }
 
     private func firePiercingLaserBeam(from origin: CGPoint, angle: CGFloat, damage: CGFloat) {
-        let range: CGFloat = 350.0
+        let range: CGFloat = 370.0
         let endPoint = CGPoint(x: origin.x + cos(angle) * range, y: origin.y + sin(angle) * range)
 
         let path = CGMutablePath()
@@ -1000,8 +1106,8 @@ final class GameScene: SKScene {
     }
 
     private func fireFrostConePulse(from origin: CGPoint, angle: CGFloat, damage: CGFloat) {
-        let coneRange: CGFloat = 185.0
-        let halfConeAngle: CGFloat = 0.44
+        let coneRange: CGFloat = 195.0
+        let halfConeAngle: CGFloat = 0.46
 
         let wave = SKShapeNode(circleOfRadius: 10)
         wave.position = origin
@@ -1010,7 +1116,7 @@ final class GameScene: SKScene {
         wave.zPosition = 22
         worldLayer.addChild(wave)
         wave.run(SKAction.sequence([
-            SKAction.group([SKAction.scale(to: 5.2, duration: 0.22), SKAction.fadeOut(withDuration: 0.22)]),
+            SKAction.group([SKAction.scale(to: 5.4, duration: 0.22), SKAction.fadeOut(withDuration: 0.22)]),
             SKAction.removeFromParent()
         ]))
 
@@ -1034,7 +1140,6 @@ final class GameScene: SKScene {
             proj.update(dt: dt)
 
             if proj.fromPlayer {
-                // 1. Cek benturan dengan Supply Drone
                 if let drone = supplyDroneNode,
                    hypot(proj.position.x - drone.position.x, proj.position.y - drone.position.y) <= 20.0 {
                     supplyDroneHP -= proj.damage
@@ -1046,7 +1151,6 @@ final class GameScene: SKScene {
                     continue
                 }
 
-                // 2. Cek benturan dengan proyektil musuh
                 var hitEnemyOrb = false
                 for enemyProj in projectiles where !enemyProj.fromPlayer && enemyProj.lifeTimer > 0 {
                     if hypot(proj.position.x - enemyProj.position.x, proj.position.y - enemyProj.position.y) <= enemyProj.collisionRadius + proj.collisionRadius + 6.0 {
@@ -1067,7 +1171,6 @@ final class GameScene: SKScene {
                 }
                 if hitEnemyOrb { continue }
 
-                // 3. Cek benturan dengan musuh
                 for enemy in enemies where !enemy.isDead {
                     if hypot(proj.position.x - enemy.position.x, proj.position.y - enemy.position.y) <= enemy.collisionRadius + 6.0 {
                         let result = enemy.takeDamage(proj.damage, allowShatter: true)
@@ -1108,7 +1211,7 @@ final class GameScene: SKScene {
                         spawnFloatingTag("PARRY!", at: convert(proj.position, from: worldLayer), color: GamePalette.cyanElectric)
                     }
                 } else if distFromCenter <= 34.0 {
-                    applyCoreDamage(7)
+                    applyCoreDamage(Int(proj.damage))
                     proj.lifeTimer = 0
                 }
             }
@@ -1122,16 +1225,16 @@ final class GameScene: SKScene {
             if enemy.type == .sniper {
                 enemy.shootCooldown -= dt
                 if enemy.shootCooldown <= 0 && globalEnemyShotLockout <= 0 {
-                    enemy.shootCooldown = 3.8
-                    globalEnemyShotLockout = 1.6
+                    enemy.shootCooldown = max(2.6, 3.8 - Double(currentWave) * 0.06)
+                    globalEnemyShotLockout = 1.4
                     spawnAimTelegraph(from: enemy.position, to: arenaCenter, color: GamePalette.crimsonAlert) { [weak self, weak enemy] in
                         guard let self = self, let enemy = enemy, !enemy.isDead, !self.isGameOver else { return }
                         self.spawnMuzzleFlash(at: enemy.position, color: GamePalette.crimsonAlert, radius: 9.0)
                         let angle = atan2(self.arenaCenter.y - enemy.position.y, self.arenaCenter.x - enemy.position.x)
                         let shot = ProjectileNode(
                             position: enemy.position,
-                            velocity: CGVector(dx: cos(angle) * 140.0, dy: sin(angle) * 140.0),
-                            damage: 7,
+                            velocity: CGVector(dx: cos(angle) * 145.0, dy: sin(angle) * 145.0),
+                            damage: 8,
                             fromPlayer: false,
                             color: GamePalette.crimsonAlert,
                             radius: 7.5
@@ -1145,20 +1248,28 @@ final class GameScene: SKScene {
             } else if enemy.type == .boss {
                 bossVolleyTimer -= dt
                 if bossVolleyTimer <= 0 && globalEnemyShotLockout <= 0 {
-                    bossVolleyTimer = 4.6
-                    globalEnemyShotLockout = 2.0
+                    let tier = enemy.bossTier
+                    bossVolleyTimer = max(2.8, 4.6 - Double(tier) * 0.55)
+                    globalEnemyShotLockout = 1.6
+
                     spawnAimTelegraph(from: enemy.position, to: arenaCenter, color: GamePalette.voidPurple) { [weak self, weak enemy] in
                         guard let self = self, let enemy = enemy, !enemy.isDead, !self.isGameOver else { return }
                         self.spawnMuzzleFlash(at: enemy.position, color: GamePalette.voidPurple, radius: 12.0)
                         let baseAngle = atan2(self.arenaCenter.y - enemy.position.y, self.arenaCenter.x - enemy.position.x)
-                        for offset in [-0.14, 0.14] {
+
+                        let shotCount = tier + 1
+                        let spread: CGFloat = 0.15
+                        let speed: CGFloat = 130.0 + CGFloat(tier) * 12.0
+
+                        for s in 0..<shotCount {
+                            let offset = (CGFloat(s) - CGFloat(shotCount - 1) * 0.5) * spread
                             let angle = baseAngle + offset
                             let shot = ProjectileNode(
                                 position: enemy.position,
-                                velocity: CGVector(dx: cos(angle) * 135.0, dy: sin(angle) * 135.0),
-                                damage: 9,
+                                velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
+                                damage: CGFloat(8 + tier * 2),
                                 fromPlayer: false,
-                                color: GamePalette.voidPurple,
+                                color: tier >= 3 ? GamePalette.crimsonAlert : GamePalette.voidPurple,
                                 radius: 8.0
                             )
                             shot.lifeTimer = 4.8
@@ -1176,7 +1287,7 @@ final class GameScene: SKScene {
                 if orbitalRing.isAngleProtectedByShield(approachAngle) && enemy.type != .boss {
                     enemy.position.x += cos(approachAngle) * 65.0
                     enemy.position.y += sin(approachAngle) * 65.0
-                    _ = enemy.takeDamage(14, allowShatter: true)
+                    _ = enemy.takeDamage(16, allowShatter: true)
                     orbitalRing.triggerShieldImpactFlash()
                     spawnImpactSparks(at: enemy.position, color: GamePalette.cyanElectric, count: 6)
                     SoundEngine.shared.play(.shieldParry)
@@ -1218,19 +1329,25 @@ final class GameScene: SKScene {
                 case .swarmer: burstColor = GamePalette.voidPurple; burstCount = 8
                 case .golem:   burstColor = GamePalette.crimsonAlert; burstCount = 14
                 case .sniper:  burstColor = GamePalette.cyanElectric; burstCount = 10
-                case .boss:    burstColor = GamePalette.solarGold; burstCount = 24
+                case .boss:    burstColor = GamePalette.solarGold; burstCount = 26
                 }
                 spawnImpactSparks(at: enemy.position, color: burstColor, count: burstCount)
                 if enemy.type == .boss || enemy.type == .golem {
                     triggerScreenShake(intensity: enemy.type == .boss ? 10.0 : 4.0, duration: 0.25)
                 }
 
+                if enemy.type == .boss {
+                    spawnBossRelicChest(at: enemy.position)
+                }
+
                 defeatCount += 1
                 waveDefeatedEnemies += 1
                 updateWaveProgressBar()
 
-                score += enemy.expReward * 5
-                gainEXP(enemy.expReward)
+                // EXP bertambah seiring kemajuan gelombang agar leveling tetap terasa lancar
+                let waveEXPBonus = Int(Double(enemy.expReward) * (1.0 + Double(currentWave - 1) * 0.08))
+                score += waveEXPBonus * 5
+                gainEXP(waveEXPBonus)
                 enemy.removeFromParent()
             }
         }
@@ -1251,7 +1368,9 @@ final class GameScene: SKScene {
             playerLevel += 1
             pendingLevelUps += 1
             leveledUp = true
-            expToNextLevel = Int(Double(expToNextLevel) * 1.24)
+
+            // Smooth Escalating EXP Curve: lancar di awal, makin menantang di level tinggi
+            expToNextLevel = Int(Double(expToNextLevel) * 1.22) + (playerLevel * 8)
             levelLabel.text = "LVL \(playerLevel)"
 
             if vampiricHealPerLevel > 0 {
@@ -1262,7 +1381,7 @@ final class GameScene: SKScene {
         expFillBar.xScale = max(0.05, CGFloat(currentEXP) / CGFloat(expToNextLevel))
 
         if leveledUp {
-            presentNextLevelUpDraft()
+            presentNextAvailableDraft()
         }
     }
 

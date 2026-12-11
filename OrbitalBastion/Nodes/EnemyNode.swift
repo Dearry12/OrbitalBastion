@@ -2,6 +2,7 @@ import SpriteKit
 
 final class EnemyNode: SKNode {
     let type: EnemyType
+    let bossTier: Int // 1 = Wave 5 Mini-Boss, 2 = Wave 10 Elite Boss, 3 = Wave 15 Apex Boss
     var maxHP: CGFloat
     var currentHP: CGFloat
     var moveSpeed: CGFloat
@@ -9,9 +10,11 @@ final class EnemyNode: SKNode {
     var coreDamage: Int
     var expReward: Int
     var shootCooldown: TimeInterval = 2.4
-    var isTelegraphingShot: Bool = false
 
     private var chillTimer: TimeInterval = 0.0
+    private var strafePhase: CGFloat = CGFloat.random(in: 0...(2 * .pi))
+    private let strafeDirection: CGFloat = Bool.random() ? 1.0 : -1.0
+
     var isChilled: Bool { chillTimer > 0.0 }
     var isDead: Bool { currentHP <= 0.0 }
 
@@ -21,37 +24,39 @@ final class EnemyNode: SKNode {
     private var hpBarFill: SKShapeNode?
     private var chillAura: SKShapeNode?
 
-    init(type: EnemyType, waveScale: CGFloat = 1.0) {
+    init(type: EnemyType, waveScale: CGFloat = 1.0, bossTier: Int = 1) {
         self.type = type
+        self.bossTier = bossTier
 
         switch type {
         case .swarmer:
-            self.maxHP = 28.0 * waveScale
-            self.moveSpeed = 76.0
+            self.maxHP = 26.0 * waveScale
+            self.moveSpeed = 74.0
             self.collisionRadius = 14.0
             self.coreDamage = 8
-            self.expReward = 15
+            self.expReward = 22
 
         case .golem:
-            self.maxHP = 115.0 * waveScale
-            self.moveSpeed = 40.0
+            self.maxHP = 125.0 * waveScale
+            self.moveSpeed = 38.0
             self.collisionRadius = 22.0
             self.coreDamage = 18
-            self.expReward = 40
+            self.expReward = 62
 
         case .sniper:
-            self.maxHP = 52.0 * waveScale
+            self.maxHP = 54.0 * waveScale
             self.moveSpeed = 56.0
             self.collisionRadius = 16.0
-            self.coreDamage = 10
-            self.expReward = 28
+            self.coreDamage = 11
+            self.expReward = 44
 
         case .boss:
-            self.maxHP = 680.0 * waveScale
-            self.moveSpeed = 24.0
-            self.collisionRadius = 38.0
-            self.coreDamage = 35
-            self.expReward = 180
+            let bossMultiplier: CGFloat = (bossTier == 1) ? 0.65 : (bossTier == 2 ? 1.25 : 1.95)
+            self.maxHP = 620.0 * waveScale * bossMultiplier
+            self.moveSpeed = 22.0 + CGFloat(bossTier) * 2.5
+            self.collisionRadius = 34.0 + CGFloat(bossTier) * 4.0
+            self.coreDamage = 30 + bossTier * 10
+            self.expReward = 180 * bossTier
         }
 
         self.currentHP = self.maxHP
@@ -126,18 +131,26 @@ final class EnemyNode: SKNode {
             }
 
         case .boss:
-            if let sprite = SpriteFactory.makeSprite(.enemyBoss, targetSize: CGSize(width: 84, height: 84)) {
+            let bossSize = CGFloat(74 + bossTier * 10)
+            if let sprite = SpriteFactory.makeSprite(.enemyBoss, targetSize: CGSize(width: bossSize, height: bossSize)) {
+                if bossTier == 2 {
+                    sprite.color = GamePalette.cyanElectric
+                    sprite.colorBlendFactor = 0.25
+                } else if bossTier >= 3 {
+                    sprite.color = GamePalette.crimsonAlert
+                    sprite.colorBlendFactor = 0.30
+                }
                 bodyContainer.addChild(sprite)
                 spriteNode = sprite
             } else {
-                let outer = SKShapeNode(circleOfRadius: 36)
+                let outer = SKShapeNode(circleOfRadius: collisionRadius)
                 outer.fillColor = GamePalette.voidPurple
-                outer.strokeColor = GamePalette.solarGold
-                outer.lineWidth = 3.0
-                outer.glowWidth = 4.0
+                outer.strokeColor = bossTier >= 3 ? GamePalette.crimsonAlert : GamePalette.solarGold
+                outer.lineWidth = 3.2
+                outer.glowWidth = 5.0
                 bodyContainer.addChild(outer)
 
-                let inner = SKShapeNode(circleOfRadius: 16)
+                let inner = SKShapeNode(circleOfRadius: collisionRadius * 0.45)
                 inner.fillColor = GamePalette.crimsonAlert
                 inner.strokeColor = .white
                 inner.lineWidth = 2.0
@@ -147,7 +160,6 @@ final class EnemyNode: SKNode {
     }
 
     private func startSmoothIdleMotion() {
-        // Organic breathing scale loop so enemies look alive, not static sprites
         let breatheUp = SKAction.scale(to: 1.06, duration: 0.65)
         breatheUp.timingMode = .easeInEaseOut
         let breatheDown = SKAction.scale(to: 0.96, duration: 0.65)
@@ -156,8 +168,8 @@ final class EnemyNode: SKNode {
     }
 
     private func buildHPBar() {
-        let barWidth: CGFloat = (type == .boss) ? 68.0 : (type == .golem ? 36.0 : 26.0)
-        let barHeight: CGFloat = (type == .boss) ? 6.0 : 4.0
+        let barWidth: CGFloat = (type == .boss) ? 78.0 : (type == .golem ? 36.0 : 26.0)
+        let barHeight: CGFloat = (type == .boss) ? 6.5 : 4.0
         let yOffset = collisionRadius + 10.0
 
         let bg = SKShapeNode(rectOf: CGSize(width: barWidth, height: barHeight), cornerRadius: 2)
@@ -209,10 +221,9 @@ final class EnemyNode: SKNode {
         updateHPBarVisual()
         flashHitFeedback()
 
-        // Smooth micro-knockback away from center (except boss)
         if type != .boss {
             let pushAngle = bodyContainer.zRotation + .pi
-            let pushDist: CGFloat = (type == .golem) ? 2.5 : 5.5
+            let pushDist: CGFloat = (type == .golem) ? 2.2 : 5.0
             let knock = SKAction.moveBy(x: cos(pushAngle) * pushDist, y: sin(pushAngle) * pushDist, duration: 0.08)
             knock.timingMode = .easeOut
             run(knock)
@@ -230,7 +241,7 @@ final class EnemyNode: SKNode {
 
     private func flashHitFeedback() {
         bodyContainer.removeAction(forKey: "hitFlash")
-        let expand = SKAction.scale(to: 1.18, duration: 0.04)
+        let expand = SKAction.scale(to: 1.16, duration: 0.04)
         expand.timingMode = .easeOut
         let settle = SKAction.scale(to: 1.0, duration: 0.07)
         settle.timingMode = .easeInEaseOut
@@ -259,15 +270,40 @@ final class EnemyNode: SKNode {
         guard dist > 1.0 else { return }
 
         let targetAngle = atan2(dy, dx)
-        // Smooth angular interpolation so enemy rotation never snaps abruptly
         let angleDiff = atan2(sin(targetAngle - bodyContainer.zRotation), cos(targetAngle - bodyContainer.zRotation))
         bodyContainer.zRotation += angleDiff * min(1.0, CGFloat(dt) * 10.0)
 
-        if type == .sniper && dist <= 235.0 {
+        let speedMultiplier: CGFloat = isChilled ? 0.52 : 1.0
+
+        // Tactical AI per Enemy Class
+        if type == .sniper {
+            strafePhase += CGFloat(dt) * 1.4
+            let tangentAngle = targetAngle + (.pi * 0.5 * strafeDirection)
+            let strafeStep = (moveSpeed * 0.42) * speedMultiplier * CGFloat(dt)
+            position.x += cos(tangentAngle) * strafeStep
+            position.y += sin(tangentAngle) * strafeStep
+
+            if dist > 265.0 {
+                let step = moveSpeed * speedMultiplier * CGFloat(dt)
+                position.x += cos(targetAngle) * step
+                position.y += sin(targetAngle) * step
+            } else if dist < 215.0 {
+                let step = (moveSpeed * 0.65) * speedMultiplier * CGFloat(dt)
+                position.x -= cos(targetAngle) * step
+                position.y -= sin(targetAngle) * step
+            }
             return
         }
 
-        let speedMultiplier: CGFloat = isChilled ? 0.52 : 1.0
+        if type == .swarmer && dist > 155.0 {
+            strafePhase += CGFloat(dt) * 3.6
+            let weaveAngle = targetAngle + sin(strafePhase) * 0.36
+            let step = moveSpeed * speedMultiplier * CGFloat(dt)
+            position.x += cos(weaveAngle) * step
+            position.y += sin(weaveAngle) * step
+            return
+        }
+
         let step = moveSpeed * speedMultiplier * CGFloat(dt)
         position.x += cos(targetAngle) * step
         position.y += sin(targetAngle) * step
