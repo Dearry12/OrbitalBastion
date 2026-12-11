@@ -30,8 +30,9 @@ final class GameScene: SKScene {
     // Roguelike Build Stats (Starts with Keeper Only!)
     private var keeperShotCount: Int = 1
     private var keeperRicochetCount: Int = 0
+    private var keeperPierceCount: Int = 0
     private var keeperDamage: CGFloat = 20.0
-    private var keeperCooldownInterval: TimeInterval = 0.44
+    private var keeperCooldownInterval: TimeInterval = 0.42
     private var vampiricHealPerLevel: Int = 0
     private var acquiredUpgrades: [AcquiredUpgradeEntry] = []
 
@@ -44,12 +45,13 @@ final class GameScene: SKScene {
         levelUpOverlay != nil || pauseOverlay != nil || endSummaryOverlay != nil
     }
 
-    // Combat & Visual Timers
+    // Combat & Fairness Timers
     private var keeperFireTimer: TimeInterval = 0.0
     private var waveSpawnTimer: TimeInterval = 0.0
     private var enemiesRemainingToSpawn: Int = 10
     private var waveClearDelayTimer: TimeInterval = 0.0
-    private var bossVolleyTimer: TimeInterval = 4.2
+    private var bossVolleyTimer: TimeInterval = 4.5
+    private var globalEnemyShotLockout: TimeInterval = 0.0 // Mencegah 2 musuh menembak bersamaan!
     private var radarPulseTimer: TimeInterval = 0.0
     private var bladeTrailTimer: TimeInterval = 0.0
 
@@ -136,7 +138,6 @@ final class GameScene: SKScene {
         let safeTop = max(view?.safeAreaInsets.top ?? 58.0, 58.0)
         let hudY = size.height - safeTop - 26.0
 
-        // Main HUD Capsule (Left & Center)
         let pauseBtnSize: CGFloat = 44.0
         let capsuleWidth = size.width - 36.0 - pauseBtnSize
         let capsuleCenterX = 14.0 + capsuleWidth * 0.5
@@ -191,7 +192,6 @@ final class GameScene: SKScene {
         expFillBar.zPosition = 56
         addChild(expFillBar)
 
-        // Dedicated Pause Button (Top Right)
         pauseButton = SKShapeNode(rectOf: CGSize(width: pauseBtnSize, height: 48), cornerRadius: 14)
         pauseButton.position = CGPoint(x: size.width - 14.0 - pauseBtnSize * 0.5, y: hudY)
         pauseButton.fillColor = GamePalette.cardSurface
@@ -213,9 +213,9 @@ final class GameScene: SKScene {
         let bottomY: CGFloat = 92.0
 
         let guideText = SKLabelNode(fontNamed: "AvenirNext-Medium")
-        guideText.text = "◄  SWIPE RING TO AIM & PARRY  ►"
-        guideText.fontSize = 11.5
-        guideText.fontColor = SKColor.lightGray.withAlphaComponent(0.75)
+        guideText.text = "◄ SWIPE RING TO PARRY  •  TAP ORBS TO INTERCEPT ►"
+        guideText.fontSize = 10.5
+        guideText.fontColor = SKColor.lightGray.withAlphaComponent(0.78)
         guideText.position = CGPoint(x: size.width * 0.5, y: bottomY + 44)
         guideText.zPosition = 40
         addChild(guideText)
@@ -268,7 +268,7 @@ final class GameScene: SKScene {
         worldLayer.addChild(enemy)
     }
 
-    // MARK: - Touch Controls
+    // MARK: - Touch Controls (Swipe Ring + Tap-to-Intercept Enemy Orbs!)
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
         let location = touch.location(in: self)
@@ -304,6 +304,14 @@ final class GameScene: SKScene {
             return
         }
 
+        // TAP-TO-INTERCEPT: Ketuk peluru musuh (radius sentuh 34pt) untuk menembak jatuh langsung!
+        if let tappedEnemyProj = projectiles.first(where: {
+            !$0.fromPlayer && $0.lifeTimer > 0 && hypot($0.position.x - location.x, $0.position.y - location.y) <= 34.0
+        }) {
+            firePointDefenseIntercept(at: tappedEnemyProj)
+            return
+        }
+
         isDraggingRing = true
         orbitalRing.angularVelocity = 0.0
         previousTouchAngle = atan2(location.y - arenaCenter.y, location.x - arenaCenter.x)
@@ -332,6 +340,30 @@ final class GameScene: SKScene {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         isDraggingRing = false
+    }
+
+    /// Tembakan laser pencegat instan dari Keeper saat pemain mengetuk peluru musuh
+    private func firePointDefenseIntercept(at targetProj: ProjectileNode) {
+        let origin = keeper.keeperWorldPosition()
+        keeper.aimToward(targetProj.position)
+        SoundEngine.shared.play(.keeperShot)
+        lightHaptic.impactOccurred()
+
+        let path = CGMutablePath()
+        path.move(to: origin)
+        path.addLine(to: targetProj.position)
+        let ray = SKShapeNode(path: path)
+        ray.strokeColor = GamePalette.cyanElectric
+        ray.lineWidth = 3.0
+        ray.glowWidth = 4.0
+        ray.zPosition = 26
+        worldLayer.addChild(ray)
+        ray.run(SKAction.sequence([SKAction.fadeOut(withDuration: 0.12), SKAction.removeFromParent()]))
+
+        spawnImpactSparks(at: targetProj.position, color: GamePalette.cyanElectric, count: 6)
+        spawnFloatingTag("INTERCEPT!", at: targetProj.position, color: GamePalette.cyanElectric)
+        targetProj.lifeTimer = 0
+        score += 15
     }
 
     // MARK: - Pause Menu & Build Inspector
@@ -392,9 +424,8 @@ final class GameScene: SKScene {
         pulseLabel.text = "CHARGING PULSE..."
         pulseLabel.fontColor = .gray
 
-        // Clear enemy projectiles nearby when triggering Overdrive Pulse!
         for proj in projectiles where !proj.fromPlayer && proj.lifeTimer > 0 {
-            if hypot(proj.position.x - arenaCenter.x, proj.position.y - arenaCenter.y) < 250.0 {
+            if hypot(proj.position.x - arenaCenter.x, proj.position.y - arenaCenter.y) < 280.0 {
                 spawnImpactSparks(at: proj.position, color: GamePalette.cyanElectric, count: 4)
                 proj.lifeTimer = 0
             }
@@ -430,6 +461,13 @@ final class GameScene: SKScene {
             SKAction.removeFromParent()
         ]))
 
+        // Frost Nova juga membekukan & menghapus peluru musuh di sekitar cincin
+        for proj in projectiles where !proj.fromPlayer && proj.lifeTimer > 0 {
+            if hypot(proj.position.x - arenaCenter.x, proj.position.y - arenaCenter.y) <= 230.0 {
+                proj.lifeTimer = 0
+            }
+        }
+
         for enemy in enemies where !enemy.isDead {
             let dist = hypot(enemy.position.x - arenaCenter.x, enemy.position.y - arenaCenter.y)
             if dist <= 240.0 {
@@ -440,18 +478,15 @@ final class GameScene: SKScene {
         spawnFloatingTag("FROST NOVA!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 135), color: GamePalette.frostIce)
     }
 
-    // MARK: - Roguelike Level-Up Card Draft (4 Categories)
+    // MARK: - Roguelike Level-Up Card Draft
     private func buildEligibleCardPool() -> [UpgradeCard] {
         return UpgradeCatalog.allCards.filter { card in
-            // Jangan tawarkan upgrade turret jika belum punya turret sama sekali
             if (card.id == "turret_overclock" || card.id == "turret_caliber" || card.id == "turret_multishot") && !orbitalRing.hasAnyTurret {
                 return false
             }
-            // Jangan tawarkan wide_shield jika belum punya shield
             if card.id == "wide_shield" && !orbitalRing.hasAnyShield {
                 return false
             }
-            // Jangan tawarkan duplicate passive yang sudah aktif
             if card.id == "orbit_blades" && orbitalRing.hasOrbitBlades { return false }
             if card.id == "frost_nova_spin" && orbitalRing.hasFrostNovaSpin { return false }
             return true
@@ -488,25 +523,18 @@ final class GameScene: SKScene {
         }
 
         switch card.id {
-        // Weapon Unlock / Mount
         case "mount_gatling":    orbitalRing.mountOrUpgrade(.rapidGatling)
         case "mount_laser":      orbitalRing.mountOrUpgrade(.goldenLaser)
         case "mount_frost":      orbitalRing.mountOrUpgrade(.cyanFrost)
         case "mount_shield":     orbitalRing.mountOrUpgrade(.deflectorShield)
-
-        // Weapon Upgrades
         case "turret_overclock": orbitalRing.fireRateMultiplier += 0.30
         case "turret_caliber":   orbitalRing.turretDamageMultiplier += 0.35
         case "turret_multishot": orbitalRing.turretExtraProjectiles = min(3, orbitalRing.turretExtraProjectiles + 1)
         case "wide_shield":      orbitalRing.expandShieldArc(multiplier: 1.40)
-
-        // Keeper Attributes
         case "keeper_triple":    keeperShotCount = min(5, keeperShotCount + 2)
         case "keeper_haste":     keeperCooldownInterval = max(0.16, keeperCooldownInterval * 0.65)
         case "keeper_power":     keeperDamage *= 1.35
         case "keeper_ricochet":  keeperRicochetCount += 1
-
-        // Passives
         case "orbit_blades":     orbitalRing.enableOrbitBlades()
         case "frost_nova_spin":  orbitalRing.hasFrostNovaSpin = true
         case "vampiric_core":
@@ -528,6 +556,10 @@ final class GameScene: SKScene {
 
         let dt = lastFrameTime == 0 ? (1.0 / 60.0) : min(0.05, currentTime - lastFrameTime)
         lastFrameTime = currentTime
+
+        if globalEnemyShotLockout > 0 {
+            globalEnemyShotLockout = max(0, globalEnemyShotLockout - dt)
+        }
 
         if !isDraggingRing {
             if orbitalRing.updateRingInertia(dt: dt) {
@@ -589,7 +621,7 @@ final class GameScene: SKScene {
                 let roll = Int.random(in: 1...100)
                 if currentWave >= 3 && roll <= 20 {
                     spawnEnemy(type: .golem)
-                } else if currentWave >= 2 && roll <= 42 {
+                } else if currentWave >= 2 && roll <= 38 {
                     spawnEnemy(type: .sniper)
                 } else {
                     spawnEnemy(type: .swarmer)
@@ -610,12 +642,27 @@ final class GameScene: SKScene {
 
     private func updateKeeperCombat(dt: TimeInterval) {
         keeperFireTimer -= dt
-        guard let nearest = enemies.min(by: {
+
+        // Prioritaskan menembak peluru musuh yang mendekat (< 195pt) jika tidak ada shield di jalur itu,
+        // atau menembak musuh terdekat!
+        let incomingDangerOrb = projectiles
+            .filter { !$0.fromPlayer && $0.lifeTimer > 0 && hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) < 195.0 }
+            .min { hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) < hypot($1.position.x - arenaCenter.x, $1.position.y - arenaCenter.y) }
+
+        let targetPoint: CGPoint?
+        if let orb = incomingDangerOrb {
+            targetPoint = orb.position
+        } else if let nearestEnemy = enemies.min(by: {
             hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) <
             hypot($1.position.x - arenaCenter.x, $1.position.y - arenaCenter.y)
-        }) else { return }
+        }) {
+            targetPoint = nearestEnemy.position
+        } else {
+            targetPoint = nil
+        }
 
-        keeper.aimToward(nearest.position)
+        guard let aimTarget = targetPoint else { return }
+        keeper.aimToward(aimTarget)
 
         if keeperFireTimer <= 0 {
             keeperFireTimer = keeperCooldownInterval
@@ -623,8 +670,8 @@ final class GameScene: SKScene {
             let origin = keeper.keeperWorldPosition()
             spawnMuzzleFlash(at: origin, color: GamePalette.cyanElectric, radius: 7.0)
 
-            let baseAngle = atan2(nearest.position.y - origin.y, nearest.position.x - origin.x)
-            let speed: CGFloat = 480.0
+            let baseAngle = atan2(aimTarget.y - origin.y, aimTarget.x - origin.x)
+            let speed: CGFloat = 500.0
             let spreadStep: CGFloat = 0.17
 
             for i in 0..<keeperShotCount {
@@ -719,6 +766,14 @@ final class GameScene: SKScene {
                 ]))
             }
 
+            // Twin Orbit Blades juga memotong peluru musuh!
+            for enemyProj in projectiles where !enemyProj.fromPlayer && enemyProj.lifeTimer > 0 {
+                if hypot(bladePos.x - enemyProj.position.x, bladePos.y - enemyProj.position.y) <= enemyProj.collisionRadius + 18.0 {
+                    spawnImpactSparks(at: enemyProj.position, color: GamePalette.crimsonAlert, count: 5)
+                    enemyProj.lifeTimer = 0
+                }
+            }
+
             for enemy in enemies where !enemy.isDead {
                 if hypot(bladePos.x - enemy.position.x, bladePos.y - enemy.position.y) <= enemy.collisionRadius + 16.0 {
                     _ = enemy.takeDamage(72.0 * CGFloat(dt), allowShatter: true)
@@ -754,6 +809,21 @@ final class GameScene: SKScene {
 
         let dirX = cos(angle)
         let dirY = sin(angle)
+
+        // Golden Laser menghancurkan peluru musuh di jalurnya
+        for enemyProj in projectiles where !enemyProj.fromPlayer && enemyProj.lifeTimer > 0 {
+            let toProjX = enemyProj.position.x - origin.x
+            let toProjY = enemyProj.position.y - origin.y
+            let along = toProjX * dirX + toProjY * dirY
+            if along >= 0 && along <= range {
+                let perp = abs(toProjX * (-dirY) + toProjY * dirX)
+                if perp <= enemyProj.collisionRadius + 12.0 {
+                    spawnImpactSparks(at: enemyProj.position, color: GamePalette.solarGold, count: 5)
+                    enemyProj.lifeTimer = 0
+                }
+            }
+        }
+
         for enemy in enemies where !enemy.isDead {
             let toEnemyX = enemy.position.x - origin.x
             let toEnemyY = enemy.position.y - origin.y
@@ -807,6 +877,28 @@ final class GameScene: SKScene {
             proj.update(dt: dt)
 
             if proj.fromPlayer {
+                // 1. Tembakan pemain bisa menghancurkan proyektil musuh di udara!
+                var hitEnemyOrb = false
+                for enemyProj in projectiles where !enemyProj.fromPlayer && enemyProj.lifeTimer > 0 {
+                    if hypot(proj.position.x - enemyProj.position.x, proj.position.y - enemyProj.position.y) <= enemyProj.collisionRadius + proj.collisionRadius + 6.0 {
+                        enemyProj.projectileHP -= proj.damage
+                        spawnImpactSparks(at: enemyProj.position, color: GamePalette.cyanElectric, count: 4)
+                        if enemyProj.projectileHP <= 0 {
+                            enemyProj.lifeTimer = 0
+                            score += 10
+                        }
+                        if proj.remainingPierces > 0 {
+                            proj.remainingPierces -= 1
+                        } else {
+                            proj.lifeTimer = 0
+                        }
+                        hitEnemyOrb = true
+                        break
+                    }
+                }
+                if hitEnemyOrb { continue }
+
+                // 2. Tembakan pemain mengenai musuh
                 for enemy in enemies where !enemy.isDead {
                     if hypot(proj.position.x - enemy.position.x, proj.position.y - enemy.position.y) <= enemy.collisionRadius + 6.0 {
                         let result = enemy.takeDamage(proj.damage, allowShatter: true)
@@ -847,7 +939,7 @@ final class GameScene: SKScene {
                         spawnFloatingTag("PARRY!", at: proj.position, color: GamePalette.cyanElectric)
                     }
                 } else if distFromCenter <= 34.0 {
-                    applyCoreDamage(8)
+                    applyCoreDamage(7)
                     proj.lifeTimer = 0
                 }
             }
@@ -860,43 +952,53 @@ final class GameScene: SKScene {
 
             if enemy.type == .sniper {
                 enemy.shootCooldown -= dt
-                if enemy.shootCooldown <= 0 {
-                    enemy.shootCooldown = 3.4 // Lebih adil & mudah dibaca
-                    spawnMuzzleFlash(at: enemy.position, color: GamePalette.crimsonAlert, radius: 9.0)
-                    let angle = atan2(arenaCenter.y - enemy.position.y, arenaCenter.x - enemy.position.x)
-                    let shot = ProjectileNode(
-                        position: enemy.position,
-                        velocity: CGVector(dx: cos(angle) * 145.0, dy: sin(angle) * 145.0), // Kecepatan proyektil lebih fair
-                        damage: 8,
-                        fromPlayer: false,
-                        color: GamePalette.crimsonAlert,
-                        radius: 6.5
-                    )
-                    shot.lifeTimer = 4.0
-                    shot.zPosition = 20
-                    projectiles.append(shot)
-                    worldLayer.addChild(shot)
-                }
-            } else if enemy.type == .boss {
-                bossVolleyTimer -= dt
-                if bossVolleyTimer <= 0 {
-                    bossVolleyTimer = 4.2
-                    spawnMuzzleFlash(at: enemy.position, color: GamePalette.voidPurple, radius: 12.0)
-                    let baseAngle = atan2(arenaCenter.y - enemy.position.y, arenaCenter.x - enemy.position.x)
-                    for offset in [-0.28, 0.0, 0.28] {
-                        let angle = baseAngle + offset
+                // Hanya menembak jika globalEnemyShotLockout == 0 agar 2 Sniper tidak menembak bersamaan!
+                if enemy.shootCooldown <= 0 && globalEnemyShotLockout <= 0 {
+                    enemy.shootCooldown = 3.8
+                    globalEnemyShotLockout = 1.6 // Jeda minimal 1.6 detik antar tembakan musuh di arena
+                    spawnAimTelegraph(from: enemy.position, to: arenaCenter, color: GamePalette.crimsonAlert) { [weak self, weak enemy] in
+                        guard let self = self, let enemy = enemy, !enemy.isDead, !self.isGameOver else { return }
+                        self.spawnMuzzleFlash(at: enemy.position, color: GamePalette.crimsonAlert, radius: 9.0)
+                        let angle = atan2(self.arenaCenter.y - enemy.position.y, self.arenaCenter.x - enemy.position.x)
                         let shot = ProjectileNode(
                             position: enemy.position,
-                            velocity: CGVector(dx: cos(angle) * 140.0, dy: sin(angle) * 140.0),
-                            damage: 10,
+                            velocity: CGVector(dx: cos(angle) * 135.0, dy: sin(angle) * 135.0),
+                            damage: 7,
                             fromPlayer: false,
-                            color: GamePalette.voidPurple,
-                            radius: 7.0
+                            color: GamePalette.crimsonAlert,
+                            radius: 7.5
                         )
                         shot.lifeTimer = 4.2
                         shot.zPosition = 20
-                        projectiles.append(shot)
-                        worldLayer.addChild(shot)
+                        self.projectiles.append(shot)
+                        self.worldLayer.addChild(shot)
+                    }
+                }
+            } else if enemy.type == .boss {
+                bossVolleyTimer -= dt
+                if bossVolleyTimer <= 0 && globalEnemyShotLockout <= 0 {
+                    bossVolleyTimer = 4.6
+                    globalEnemyShotLockout = 2.0
+                    spawnAimTelegraph(from: enemy.position, to: arenaCenter, color: GamePalette.voidPurple) { [weak self, weak enemy] in
+                        guard let self = self, let enemy = enemy, !enemy.isDead, !self.isGameOver else { return }
+                        self.spawnMuzzleFlash(at: enemy.position, color: GamePalette.voidPurple, radius: 12.0)
+                        let baseAngle = atan2(self.arenaCenter.y - enemy.position.y, self.arenaCenter.x - enemy.position.x)
+                        // 2-orb spread volley dengan sudut lebih rapat agar mudah di-intercept atau di-parry
+                        for offset in [-0.14, 0.14] {
+                            let angle = baseAngle + offset
+                            let shot = ProjectileNode(
+                                position: enemy.position,
+                                velocity: CGVector(dx: cos(angle) * 130.0, dy: sin(angle) * 130.0),
+                                damage: 9,
+                                fromPlayer: false,
+                                color: GamePalette.voidPurple,
+                                radius: 8.0
+                            )
+                            shot.lifeTimer = 4.5
+                            shot.zPosition = 20
+                            self.projectiles.append(shot)
+                            self.worldLayer.addChild(shot)
+                        }
                     }
                 }
             }
@@ -919,6 +1021,26 @@ final class GameScene: SKScene {
                 }
             }
         }
+    }
+
+    /// Garis peringatan (Aim Telegraph) selama 0.75 detik sebelum musuh menembak
+    private func spawnAimTelegraph(from origin: CGPoint, to target: CGPoint, color: SKColor, onFire: @escaping () -> Void) {
+        let path = CGMutablePath()
+        path.move(to: origin)
+        path.addLine(to: target)
+
+        let line = SKShapeNode(path: path)
+        line.strokeColor = color.withAlphaComponent(0.45)
+        line.lineWidth = 1.5
+        line.zPosition = 8
+        worldLayer.addChild(line)
+
+        line.run(SKAction.sequence([
+            SKAction.fadeAlpha(to: 0.95, duration: 0.35),
+            SKAction.fadeAlpha(to: 0.25, duration: 0.35),
+            SKAction.removeFromParent(),
+            SKAction.run(onFire)
+        ]))
     }
 
     private func cleanupDeadEntities() {

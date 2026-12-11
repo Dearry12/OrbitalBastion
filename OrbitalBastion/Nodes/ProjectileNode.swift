@@ -7,7 +7,11 @@ final class ProjectileNode: SKNode {
     var isLaserPierce: Bool
     var remainingPierces: Int
     var remainingRicochets: Int
-    var lifeTimer: TimeInterval = 2.2
+    var lifeTimer: TimeInterval = 2.4
+
+    // Proyektil musuh memiliki HP kecil sehingga bisa ditembak hancur di udara
+    var projectileHP: CGFloat = 12.0
+    var collisionRadius: CGFloat
 
     private let bulletShape: SKShapeNode
 
@@ -27,16 +31,26 @@ final class ProjectileNode: SKNode {
         self.isLaserPierce = (pierceCount > 0)
         self.remainingPierces = pierceCount
         self.remainingRicochets = ricochetCount
+        self.collisionRadius = radius
 
         bulletShape = SKShapeNode(circleOfRadius: radius)
-        bulletShape.fillColor = .white
-        bulletShape.strokeColor = color
-        bulletShape.lineWidth = 2.5
-        bulletShape.glowWidth = 3.0
+        bulletShape.fillColor = fromPlayer ? .white : color.withAlphaComponent(0.85)
+        bulletShape.strokeColor = fromPlayer ? color : .white
+        bulletShape.lineWidth = fromPlayer ? 2.5 : 2.0
+        bulletShape.glowWidth = fromPlayer ? 3.0 : 4.0
 
         super.init()
         self.position = position
         addChild(bulletShape)
+
+        if !fromPlayer {
+            // Cincin target luar pada peluru musuh agar mudah terlihat & di-tap
+            let outerRing = SKShapeNode(circleOfRadius: radius + 4.0)
+            outerRing.strokeColor = color.withAlphaComponent(0.55)
+            outerRing.lineWidth = 1.2
+            outerRing.fillColor = .clear
+            addChild(outerRing)
+        }
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -50,7 +64,7 @@ final class ProjectileNode: SKNode {
         bulletShape.strokeColor = GamePalette.solarGold
         bulletShape.fillColor = GamePalette.cyanElectric
 
-        let currentSpeed = hypot(velocity.dx, velocity.dy) * 1.65
+        let currentSpeed = hypot(velocity.dx, velocity.dy) * 1.85
         let angle = atan2(targetPos.y - position.y, targetPos.x - position.x)
         velocity = CGVector(dx: cos(angle) * currentSpeed, dy: sin(angle) * currentSpeed)
     }
