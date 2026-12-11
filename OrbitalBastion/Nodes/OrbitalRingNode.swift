@@ -151,25 +151,44 @@ final class OrbitalRingNode: SKNode {
             arcNode.glowWidth = 4.0
             container.addChild(arcNode)
         } else {
-            let baseSize = CGSize(width: 18 + CGFloat(tier * 2), height: 14 + CGFloat(tier * 2))
-            let turretBody = SKShapeNode(rectOf: baseSize, cornerRadius: 4)
-            turretBody.fillColor = type.accentColor
-            turretBody.strokeColor = tier >= 3 ? GamePalette.solarGold : .white
-            turretBody.lineWidth = tier >= 3 ? 2.0 : 1.3
-            container.addChild(turretBody)
+            let targetDim = CGFloat(28 + tier * 3)
+            let targetSize = CGSize(width: targetDim, height: targetDim)
+            let optionalSprite: SKSpriteNode?
 
-            let barrel = SKShapeNode(rectOf: CGSize(width: 12, height: 5), cornerRadius: 2)
-            barrel.position = CGPoint(x: 11, y: 0)
-            barrel.fillColor = .white
-            barrel.strokeColor = .clear
-            container.addChild(barrel)
+            switch type {
+            case .rapidGatling:    optionalSprite = SpriteFactory.makeSprite(.turretGatling, targetSize: targetSize)
+            case .goldenLaser:     optionalSprite = SpriteFactory.makeSprite(.turretLaser, targetSize: targetSize)
+            case .cyanFrost:       optionalSprite = SpriteFactory.makeSprite(.turretFrost, targetSize: targetSize)
+            case .deflectorShield: optionalSprite = nil
+            }
+
+            if let sprite = optionalSprite {
+                if tier >= 3 {
+                    sprite.color = GamePalette.solarGold
+                    sprite.colorBlendFactor = 0.25
+                }
+                container.addChild(sprite)
+            } else {
+                let baseSize = CGSize(width: 18 + CGFloat(tier * 2), height: 14 + CGFloat(tier * 2))
+                let turretBody = SKShapeNode(rectOf: baseSize, cornerRadius: 4)
+                turretBody.fillColor = type.accentColor
+                turretBody.strokeColor = tier >= 3 ? GamePalette.solarGold : .white
+                turretBody.lineWidth = tier >= 3 ? 2.0 : 1.3
+                container.addChild(turretBody)
+
+                let barrel = SKShapeNode(rectOf: CGSize(width: 12, height: 5), cornerRadius: 2)
+                barrel.position = CGPoint(x: 11, y: 0)
+                barrel.fillColor = .white
+                barrel.strokeColor = .clear
+                container.addChild(barrel)
+            }
 
             if tier > 1 {
                 let tierBadge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
                 tierBadge.text = "T\(tier)"
-                tierBadge.fontSize = 8
-                tierBadge.fontColor = .black
-                tierBadge.verticalAlignmentMode = .center
+                tierBadge.fontSize = 8.5
+                tierBadge.fontColor = GamePalette.solarGold
+                tierBadge.position = CGPoint(x: 0, y: -16)
                 tierBadge.zRotation = -angle
                 container.addChild(tierBadge)
             }
