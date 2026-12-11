@@ -54,7 +54,7 @@ final class LevelUpOverlayNode: SKNode {
 
     private func buildRerollButton(sceneSize: CGSize) {
         let btn = SKShapeNode(rectOf: CGSize(width: 210, height: 40), cornerRadius: 20)
-        btn.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.24)
+        btn.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.23)
         btn.fillColor = remainingRerolls > 0 ? GamePalette.cyanElectric.withAlphaComponent(0.18) : GamePalette.ringMetal.withAlphaComponent(0.3)
         btn.strokeColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
         btn.lineWidth = 1.5
@@ -78,7 +78,7 @@ final class LevelUpOverlayNode: SKNode {
         cardContainers.removeAll()
 
         let cardWidth: CGFloat = min(116.0, (sceneSize.width - 36.0) / 3.0)
-        let cardHeight: CGFloat = 236.0
+        let cardHeight: CGFloat = 246.0
         let spacing: CGFloat = 9.0
         let totalWidth = CGFloat(cards.count) * cardWidth + CGFloat(max(0, cards.count - 1)) * spacing
         let startX = (sceneSize.width - totalWidth) * 0.5 + cardWidth * 0.5
@@ -89,28 +89,30 @@ final class LevelUpOverlayNode: SKNode {
             cardBox.name = "card_\(index)"
             cardBox.position = CGPoint(x: startX + CGFloat(index) * (cardWidth + spacing), y: centerY)
             cardBox.fillColor = GamePalette.cardSurface
-            cardBox.strokeColor = card.accentColor
-            cardBox.lineWidth = 2.2
-            cardBox.glowWidth = 2.5
+            cardBox.strokeColor = card.rarity.color
+            cardBox.lineWidth = (card.rarity == .epic) ? 2.8 : 2.0
+            cardBox.glowWidth = (card.rarity == .epic) ? 4.5 : (card.rarity == .rare ? 2.2 : 0.8)
 
-            let strip = SKShapeNode(rectOf: CGSize(width: cardWidth - 8, height: 25), cornerRadius: 10)
+            // Rarity + Category Top Strip
+            let strip = SKShapeNode(rectOf: CGSize(width: cardWidth - 8, height: 26), cornerRadius: 10)
             strip.position = CGPoint(x: 0, y: cardHeight * 0.5 - 17)
-            strip.fillColor = card.accentColor.withAlphaComponent(0.22)
+            strip.fillColor = card.rarity.color.withAlphaComponent(0.24)
             strip.strokeColor = .clear
             cardBox.addChild(strip)
 
             let badge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-            badge.text = card.category.rawValue
-            badge.fontSize = 8.5
-            badge.fontColor = card.accentColor
+            badge.text = "\(card.rarity.rawValue) • \(card.category.rawValue)"
+            badge.fontSize = 7.6
+            badge.fontColor = card.rarity.color
             badge.verticalAlignmentMode = .center
             badge.position = strip.position
             cardBox.addChild(badge)
 
+            // Artwork Frame
             let artFrame = SKShapeNode(rectOf: CGSize(width: cardWidth - 20, height: 68), cornerRadius: 12)
-            artFrame.position = CGPoint(x: 0, y: 42)
+            artFrame.position = CGPoint(x: 0, y: 45)
             artFrame.fillColor = SKColor.black.withAlphaComponent(0.45)
-            artFrame.strokeColor = card.accentColor.withAlphaComponent(0.35)
+            artFrame.strokeColor = card.rarity.color.withAlphaComponent(0.40)
             artFrame.lineWidth = 1.0
             cardBox.addChild(artFrame)
 
@@ -125,30 +127,29 @@ final class LevelUpOverlayNode: SKNode {
             titleLabel.numberOfLines = 2
             titleLabel.preferredMaxLayoutWidth = cardWidth - 14
             titleLabel.verticalAlignmentMode = .center
-            titleLabel.position = CGPoint(x: 0, y: -16)
+            titleLabel.position = CGPoint(x: 0, y: -14)
             cardBox.addChild(titleLabel)
 
             let descLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
             descLabel.text = card.subtitle
             descLabel.fontSize = 9.8
-            descLabel.fontColor = SKColor(white: 0.78, alpha: 1.0)
+            descLabel.fontColor = SKColor(white: 0.80, alpha: 1.0)
             descLabel.numberOfLines = 4
             descLabel.preferredMaxLayoutWidth = cardWidth - 14
             descLabel.verticalAlignmentMode = .top
-            descLabel.position = CGPoint(x: 0, y: -40)
+            descLabel.position = CGPoint(x: 0, y: -38)
             cardBox.addChild(descLabel)
 
-            let tapTag = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            let tapTag = SKLabelNode(fontNamed: "AvenirNext-Heavy")
             tapTag.text = "EQUIP"
             tapTag.fontSize = 9.5
-            tapTag.fontColor = card.accentColor
+            tapTag.fontColor = card.rarity.color
             tapTag.position = CGPoint(x: 0, y: -cardHeight * 0.5 + 13)
             cardBox.addChild(tapTag)
 
             addChild(cardBox)
             cardContainers.append(cardBox)
 
-            // Smooth spring-bounce entry animation
             cardBox.setScale(0.75)
             cardBox.alpha = 0.0
             cardBox.position.y -= 22.0
@@ -172,7 +173,7 @@ final class LevelUpOverlayNode: SKNode {
         let container = SKNode()
 
         let glow = SKShapeNode(circleOfRadius: 24)
-        glow.fillColor = card.accentColor.withAlphaComponent(0.18)
+        glow.fillColor = card.rarity.color.withAlphaComponent(0.20)
         glow.strokeColor = .clear
         container.addChild(glow)
 
@@ -238,7 +239,7 @@ final class LevelUpOverlayNode: SKNode {
                 let ray = SKShapeNode(rectOf: CGSize(width: 4, height: 26), cornerRadius: 2)
                 ray.zRotation = angle
                 ray.position = CGPoint(x: -sin(angle) * 6, y: 2)
-                ray.fillColor = SKColor.orange
+                ray.fillColor = GamePalette.epicAmethyst
                 ray.strokeColor = .white
                 ray.lineWidth = 0.9
                 container.addChild(ray)
@@ -264,7 +265,7 @@ final class LevelUpOverlayNode: SKNode {
                 let dot = SKShapeNode(circleOfRadius: 3.5)
                 dot.position = CGPoint(x: xOff, y: 18)
                 dot.fillColor = .white
-                dot.strokeColor = GamePalette.cyanElectric
+                dot.strokeColor = GamePalette.epicAmethyst
                 dot.lineWidth = 1.5
                 container.addChild(dot)
             }
@@ -274,14 +275,14 @@ final class LevelUpOverlayNode: SKNode {
                 container.addChild(sprite)
             }
             let ring = SKShapeNode(circleOfRadius: 24)
-            ring.strokeColor = GamePalette.solarGold
+            ring.strokeColor = GamePalette.commonSilver
             ring.lineWidth = 2.0
             ring.fillColor = .clear
             container.addChild(ring)
 
         case "keeper_power":
             let orb = SKShapeNode(circleOfRadius: 15)
-            orb.fillColor = GamePalette.cyanElectric
+            orb.fillColor = GamePalette.rareAzure
             orb.strokeColor = .white
             orb.lineWidth = 2.5
             orb.glowWidth = 5.0
@@ -294,7 +295,7 @@ final class LevelUpOverlayNode: SKNode {
             zig.addLine(to: CGPoint(x: -10, y: 14))
             zig.addLine(to: CGPoint(x: 16, y: 18))
             let line = SKShapeNode(path: zig)
-            line.strokeColor = GamePalette.cyanElectric
+            line.strokeColor = GamePalette.epicAmethyst
             line.lineWidth = 2.8
             line.glowWidth = 2.0
             container.addChild(line)
@@ -350,11 +351,11 @@ final class LevelUpOverlayNode: SKNode {
             if let sprite = SpriteFactory.makeSprite(.prismaCore, targetSize: CGSize(width: 44, height: 44)) {
                 container.addChild(sprite)
             } else {
-                addVectorFallback(to: container, color: GamePalette.emeraldPassive, symbol: "✦")
+                addVectorFallback(to: container, color: GamePalette.rareAzure, symbol: "✦")
             }
 
         default:
-            addVectorFallback(to: container, color: card.accentColor, symbol: "★")
+            addVectorFallback(to: container, color: card.rarity.color, symbol: "★")
         }
 
         return container
