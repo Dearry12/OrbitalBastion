@@ -59,6 +59,7 @@ final class SoundEffectPlayer {
     }
 
     func play(_ effect: SoundEffect) {
+        guard !SaveManager.shared.isSFXMuted else { return }
         guard isReady, let buffer = buffers[effect] else { return }
         if !engine.isRunning {
             try? engine.start()

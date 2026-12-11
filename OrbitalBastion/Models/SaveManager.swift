@@ -1,66 +1,132 @@
 import Foundation
 
-struct StageInfo {
-    let id: Int
-    let title: String
-    let subtitle: String
-    let enemyScale: CGFloat
-}
+enum MetaUpgradeType: String, CaseIterable {
+    case coreIntegrity   = "meta_core_hp"
+    case keeperPower     = "meta_keeper_dmg"
+    case tacticalReroll  = "meta_rerolls"
+    case expCatalyst     = "meta_exp_gain"
 
-enum StageCatalog {
-    static let stages: [StageInfo] = [
-        StageInfo(id: 1, title: "STAGE 01 // SUNLIT RUIN", subtitle: "5 Waves • Standard Swarm", enemyScale: 1.0),
-        StageInfo(id: 2, title: "STAGE 02 // OBSIDIAN CANYON", subtitle: "5 Waves • Armored Vanguard", enemyScale: 1.35),
-        StageInfo(id: 3, title: "STAGE 03 // ECLIPSE SANCTUM", subtitle: "5 Waves • Void Overdrive", enemyScale: 1.75)
-    ]
-}
+    var title: String {
+        switch self {
+        case .coreIntegrity:  return "Reinforced Core"
+        case .keeperPower:    return "Keeper Calibration"
+        case .tacticalReroll: return "Tactical Reroll"
+        case .expCatalyst:    return "Aether Catalyst"
+        }
+    }
 
-struct PlayerProgress: Codable {
-    var unlockedStage: Int = 1
-    var bestStars: [Int: Int] = [:]
-    var highScore: Int = 0
-    var totalDefeated: Int = 0
+    var benefitDescription: String {
+        switch self {
+        case .coreIntegrity:  return "+10 Starting Core HP"
+        case .keeperPower:    return "+8% Base Keeper Damage"
+        case .tacticalReroll: return "+1 Card Reroll per Run"
+        case .expCatalyst:    return "+10% EXP Gain"
+        }
+    }
+
+    var maxLevel: Int { 5 }
+
+    func costForNextLevel(currentLevel: Int) -> Int {
+        return 60 + (currentLevel * 55)
+    }
 }
 
 final class SaveManager {
     static let shared = SaveManager()
-    private let storageKey = "orbital_bastion_progress_v1"
-    private(set) var progress: PlayerProgress
+    private let defaults = UserDefaults.standard
+
+    private enum Keys {
+        static let bestScore      = "ob_best_score"
+        static let totalKills     = "ob_total_kills"
+        static let unlockedStage  = "ob_unlocked_stage"
+        static let aetherShards   = "ob_aether_shards"
+        static let sfxMuted       = "ob_sfx_muted"
+    }
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: storageKey),
-           let decoded = try? JSONDecoder().decode(PlayerProgress.self, from: data) {
-            self.progress = decoded
-        } else {
-            self.progress = PlayerProgress()
+        if defaults.integer(forKey: Keys.unlockedStage) == 0 {
+            defaults.set(1, forKey: Keys.unlockedStage)
         }
     }
 
-    func recordStageClear(stageId: Int, remainingHPPercent: Int, score: Int, kills: Int) {
-        let stars: Int
-        if remainingHPPercent >= 80 { stars = 3 }
-        else if remainingHPPercent >= 45 { stars = 2 }
-        else { stars = 1 }
-
-        let prevStars = progress.bestStars[stageId] ?? 0
-        progress.bestStars[stageId] = max(prevStars, stars)
-        if stageId >= progress.unlockedStage && stageId < StageCatalog.stages.count {
-            progress.unlockedStage = stageId + 1
-        }
-        progress.highScore = max(progress.highScore, score)
-        progress.totalDefeated += kills
-        save()
+    var bestScore: Int {
+        defaults.integer(forKey: Keys.bestScore)
     }
 
-    func recordRunStats(score: Int, kills: Int) {
-        progress.highScore = max(progress.highScore, score)
-        progress.totalDefeated += kills
-        save()
+    var totalKills: Int {
+        defaults.integer(forKey: Keys.totalKills)
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(progress) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+    var unlockedStageCount: Int {
+        max(1, defaults.integer(forKey: Keys.unlockedStage))
+    }
+
+    var aetherShards: Int {
+        defaults.integer(forKey: Keys.aetherShards)
+    }
+
+    var isSFXMuted: Bool {
+        get { defaults.bool(forKey: Keys.sfxMuted) }
+        set { defaults.set(newValue, forKey: Keys.sfxMuted) }
+    }
+
+    func starsForStage(_ stageId: Int) -> Int {
+        defaults.integer(forKey: "ob_stage_stars_\(stageId)")
+    }
+
+    func metaLevel(for type: MetaUpgradeType) -> Int {
+        return min(type.maxLevel, defaults.integer(forKey: type.rawValue))
+    }
+
+    @discardableResult
+    func purchaseMetaUpgrade(_ type: MetaUpgradeType) -> Bool {
+        let current = metaLevel(for: type)
+        guard current < type.maxLevel else { return false }
+        let cost = type.costForNextLevel(currentLevel: current)
+        guard aetherShards >= cost else { return false }
+
+        defaults.set(aetherShards - cost, forKey: Keys.aetherShards)
+        defaults.set(current + 1, forKey: type.rawValue)
+        return true
+    }
+
+    // Computed Permanent Stat Bonuses
+    var bonusCoreHP: Int { metaLevel(for: .coreIntegrity) * 10 }
+    var bonusKeeperDamageMultiplier: CGFloat { 1.0 + CGFloat(metaLevel(for: .keeperPower)) * 0.08 }
+    var bonusRerolls: Int { metaLevel(for: .tacticalReroll) }
+    var bonusEXPMultiplier: Double { 1.0 + Double(metaLevel(for: .expCatalyst)) * 0.10 }
+
+    @discardableResult
+    func recordStageClear(stageId: Int, remainingHPPercent: Int, score: Int, kills: Int) -> Int {
+        let earnedShards = max(25, score / 8 + 40)
+        defaults.set(aetherShards + earnedShards, forKey: Keys.aetherShards)
+        recordRunStatsInternal(score: score, kills: kills)
+
+        let earnedStars = remainingHPPercent >= 80 ? 3 : (remainingHPPercent >= 45 ? 2 : 1)
+        let prevStars = starsForStage(stageId)
+        if earnedStars > prevStars {
+            defaults.set(earnedStars, forKey: "ob_stage_stars_\(stageId)")
         }
+
+        let nextStage = stageId + 1
+        if nextStage > unlockedStageCount {
+            defaults.set(nextStage, forKey: Keys.unlockedStage)
+        }
+        return earnedShards
+    }
+
+    @discardableResult
+    func recordRunStats(score: Int, kills: Int) -> Int {
+        let earnedShards = max(10, score / 10)
+        defaults.set(aetherShards + earnedShards, forKey: Keys.aetherShards)
+        recordRunStatsInternal(score: score, kills: kills)
+        return earnedShards
+    }
+
+    private func recordRunStatsInternal(score: Int, kills: Int) {
+        if score > bestScore {
+            defaults.set(score, forKey: Keys.bestScore)
+        }
+        defaults.set(totalKills + kills, forKey: Keys.totalKills)
     }
 }

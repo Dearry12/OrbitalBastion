@@ -5,7 +5,7 @@ final class GameScene: SKScene {
     var selectedStage: StageInfo = StageCatalog.stages[0]
 
     private let worldLayer = SKNode()
-    private let worldZoomScale: CGFloat = 0.76 // Memperluas jarak pandang arena ~32% lebih luas!
+    private let worldZoomScale: CGFloat = 0.76
     private var damageVignette: SKShapeNode!
 
     private var orbitalRing: OrbitalRingNode!
@@ -13,10 +13,13 @@ final class GameScene: SKScene {
 
     private var enemies: [EnemyNode] = []
     private var projectiles: [ProjectileNode] = []
+    private var supplyDroneNode: SKNode?
+    private var supplyDroneHP: CGFloat = 0
+    private var supplyDroneVelocity: CGVector = .zero
 
-    // Game & Score State (Rebalanced for Keeper-First Start)
-    private var coreHP: Int = 120
-    private let maxCoreHP: Int = 120
+    // Game & Score State (Includes Permanent Workshop Upgrades)
+    private var coreHP: Int = 120 + SaveManager.shared.bonusCoreHP
+    private let maxCoreHP: Int = 120 + SaveManager.shared.bonusCoreHP
     private var currentWave: Int = 1
     private let totalWaves: Int = 5
     private var waveTotalEnemies: Int = 10
@@ -35,7 +38,7 @@ final class GameScene: SKScene {
     private var keeperShotCount: Int = 1
     private var keeperRicochetCount: Int = 0
     private var keeperPierceCount: Int = 0
-    private var keeperDamage: CGFloat = 24.0
+    private var keeperDamage: CGFloat = 24.0 * SaveManager.shared.bonusKeeperDamageMultiplier
     private var keeperCooldownInterval: TimeInterval = 0.36
     private var vampiricHealPerLevel: Int = 0
     private var acquiredUpgrades: [AcquiredUpgradeEntry] = []
@@ -45,7 +48,7 @@ final class GameScene: SKScene {
     private var pauseOverlay: PauseOverlayNode?
     private var endSummaryOverlay: SKNode?
     private var pendingLevelUps: Int = 0
-    private var rerollsRemaining: Int = 2
+    private var rerollsRemaining: Int = 2 + SaveManager.shared.bonusRerolls
     private var isPausedByModal: Bool {
         levelUpOverlay != nil || pauseOverlay != nil || endSummaryOverlay != nil
     }
@@ -57,6 +60,7 @@ final class GameScene: SKScene {
     private var waveClearDelayTimer: TimeInterval = 0.0
     private var bossVolleyTimer: TimeInterval = 4.5
     private var globalEnemyShotLockout: TimeInterval = 0.0
+    private var supplyDroneSpawnTimer: TimeInterval = 14.0
     private var radarPulseTimer: TimeInterval = 0.0
     private var bladeTrailTimer: TimeInterval = 0.0
 
@@ -84,7 +88,6 @@ final class GameScene: SKScene {
         backgroundColor = GamePalette.bgObsidian
         arenaCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.50)
 
-        // Setup Tactical Zoom-Out Camera Layer centered on arenaCenter
         worldLayer.setScale(worldZoomScale)
         worldLayer.position = CGPoint(
             x: arenaCenter.x * (1.0 - worldZoomScale),
@@ -99,7 +102,6 @@ final class GameScene: SKScene {
         buildDamageVignette()
         setupWave(1)
 
-        // Auto-Pause saat app masuk background / menerima panggilan
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleAppWillResignActive),
@@ -315,7 +317,6 @@ final class GameScene: SKScene {
 
     private func spawnEnemy(type: EnemyType) {
         let angle = CGFloat.random(in: 0..<(2 * .pi))
-        // Spawn lebih jauh sesuai kamera zoom-out sehingga jarak pandang luas!
         let spawnRadius = (max(size.width, size.height) * 0.58) / worldZoomScale
         let waveScale = selectedStage.enemyScale * (1.0 + CGFloat(currentWave - 1) * 0.15)
         let enemy = EnemyNode(type: type, waveScale: waveScale)
@@ -326,6 +327,75 @@ final class GameScene: SKScene {
         enemy.zPosition = 15
         enemies.append(enemy)
         worldLayer.addChild(enemy)
+    }
+
+    // MARK: - Gold Supply Drone Mid-Wave Event
+    private func spawnSupplyDrone() {
+        guard supplyDroneNode == nil else { return }
+        let side: CGFloat = Bool.random() ? -1.0 : 1.0
+        let yOffset = CGFloat.random(in: -170...170)
+        let startX = arenaCenter.x + side * (290.0 / worldZoomScale)
+        let startPos = CGPoint(x: startX, y: arenaCenter.y + yOffset)
+
+        let drone = SKNode()
+        drone.position = startPos
+        drone.zPosition = 19
+
+        let hull = SKShapeNode(rectOf: CGSize(width: 28, height: 18), cornerRadius: 6)
+        hull.fillColor = GamePalette.solarGold
+        hull.strokeColor = .white
+        hull.lineWidth = 1.6
+        hull.glowWidth = 3.5
+        drone.addChild(hull)
+
+        let beacon = SKShapeNode(circleOfRadius: 5)
+        beacon.fillColor = GamePalette.emeraldPassive
+        beacon.strokeColor = .clear
+        beacon.run(SKAction.repeatForever(SKAction.sequence([
+            SKAction.fadeAlpha(to: 0.25, duration: 0.25),
+            SKAction.fadeAlpha(to: 1.0, duration: 0.25)
+        ])))
+        drone.addChild(beacon)
+
+        worldLayer.addChild(drone)
+        supplyDroneNode = drone
+        supplyDroneHP = 45.0 * selectedStage.enemyScale
+        supplyDroneVelocity = CGVector(dx: -side * 78.0, dy: CGFloat.random(in: -16...16))
+        spawnFloatingTag("SUPPLY DRONE DETECTED!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 145), color: GamePalette.solarGold)
+    }
+
+    private func updateSupplyDrone(dt: TimeInterval) {
+        if supplyDroneNode == nil && currentWave >= 2 {
+            supplyDroneSpawnTimer -= dt
+            if supplyDroneSpawnTimer <= 0 {
+                supplyDroneSpawnTimer = 24.0
+                spawnSupplyDrone()
+            }
+        }
+
+        guard let drone = supplyDroneNode else { return }
+        drone.position.x += supplyDroneVelocity.dx * CGFloat(dt)
+        drone.position.y += supplyDroneVelocity.dy * CGFloat(dt)
+
+        if abs(drone.position.x - arenaCenter.x) > (330.0 / worldZoomScale) {
+            drone.removeFromParent()
+            supplyDroneNode = nil
+        }
+    }
+
+    private func destroySupplyDrone(at pos: CGPoint) {
+        supplyDroneNode?.removeFromParent()
+        supplyDroneNode = nil
+
+        coreHP = min(maxCoreHP, coreHP + 25)
+        hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        pulseCharge = min(100.0, pulseCharge + 35.0)
+        score += 120
+
+        SoundEngine.shared.play(.levelUp)
+        spawnImpactSparks(at: pos, color: GamePalette.solarGold, count: 16)
+        spawnFloatingTag("+25 HP & +45 EXP!", at: convert(pos, from: worldLayer), color: GamePalette.emeraldPassive)
+        gainEXP(45)
     }
 
     // MARK: - Touch Controls
@@ -364,7 +434,6 @@ final class GameScene: SKScene {
             return
         }
 
-        // Konversi koordinat sentuhan ke ruang worldLayer (yang sudah di-zoom out 0.76x)
         let worldLocation = convert(sceneLocation, to: worldLayer)
 
         if let tappedEnemyProj = projectiles.first(where: {
@@ -655,6 +724,7 @@ final class GameScene: SKScene {
         }
 
         updateWaveSpawner(dt: dt)
+        updateSupplyDrone(dt: dt)
         updateKeeperCombat(dt: dt)
         updateRingTurretsCombat(dt: dt)
         updateOrbitBladesCombat(dt: dt)
@@ -720,6 +790,8 @@ final class GameScene: SKScene {
         let targetPoint: CGPoint?
         if let orb = incomingDangerOrb {
             targetPoint = orb.position
+        } else if let drone = supplyDroneNode {
+            targetPoint = drone.position
         } else if let nearestEnemy = enemies.min(by: {
             hypot($0.position.x - arenaCenter.x, $0.position.y - arenaCenter.y) <
             hypot($1.position.x - arenaCenter.x, $1.position.y - arenaCenter.y)
@@ -774,7 +846,6 @@ final class GameScene: SKScene {
             let tierMultiplier = (1.0 + CGFloat(tier - 1) * 0.35) * orbitalRing.turretDamageMultiplier
             orbitalRing.triggerTurretRecoil(at: i)
 
-            // Tier 3 Weapon Evolution otomatis memberi +1 proyektil ekstra & warna emas!
             let shotCount = 1 + orbitalRing.turretExtraProjectiles + (isEvolvedTier3 ? 1 : 0)
             let spread: CGFloat = 0.13
 
@@ -895,6 +966,21 @@ final class GameScene: SKScene {
             }
         }
 
+        if let drone = supplyDroneNode {
+            let toDroneX = drone.position.x - origin.x
+            let toDroneY = drone.position.y - origin.y
+            let along = toDroneX * dirX + toDroneY * dirY
+            if along >= 0 && along <= range {
+                let perp = abs(toDroneX * (-dirY) + toDroneY * dirX)
+                if perp <= 20.0 {
+                    supplyDroneHP -= damage
+                    if supplyDroneHP <= 0 {
+                        destroySupplyDrone(at: drone.position)
+                    }
+                }
+            }
+        }
+
         for enemy in enemies where !enemy.isDead {
             let toEnemyX = enemy.position.x - origin.x
             let toEnemyY = enemy.position.y - origin.y
@@ -948,6 +1034,19 @@ final class GameScene: SKScene {
             proj.update(dt: dt)
 
             if proj.fromPlayer {
+                // 1. Cek benturan dengan Supply Drone
+                if let drone = supplyDroneNode,
+                   hypot(proj.position.x - drone.position.x, proj.position.y - drone.position.y) <= 20.0 {
+                    supplyDroneHP -= proj.damage
+                    spawnImpactSparks(at: proj.position, color: GamePalette.solarGold, count: 5)
+                    proj.lifeTimer = 0
+                    if supplyDroneHP <= 0 {
+                        destroySupplyDrone(at: drone.position)
+                    }
+                    continue
+                }
+
+                // 2. Cek benturan dengan proyektil musuh
                 var hitEnemyOrb = false
                 for enemyProj in projectiles where !enemyProj.fromPlayer && enemyProj.lifeTimer > 0 {
                     if hypot(proj.position.x - enemyProj.position.x, proj.position.y - enemyProj.position.y) <= enemyProj.collisionRadius + proj.collisionRadius + 6.0 {
@@ -968,6 +1067,7 @@ final class GameScene: SKScene {
                 }
                 if hitEnemyOrb { continue }
 
+                // 3. Cek benturan dengan musuh
                 for enemy in enemies where !enemy.isDead {
                     if hypot(proj.position.x - enemy.position.x, proj.position.y - enemy.position.y) <= enemy.collisionRadius + 6.0 {
                         let result = enemy.takeDamage(proj.damage, allowShatter: true)
@@ -1143,7 +1243,8 @@ final class GameScene: SKScene {
     }
 
     private func gainEXP(_ amount: Int) {
-        currentEXP += amount
+        let boosted = Int(Double(amount) * SaveManager.shared.bonusEXPMultiplier)
+        currentEXP += boosted
         var leveledUp = false
         while currentEXP >= expToNextLevel {
             currentEXP -= expToNextLevel
@@ -1254,11 +1355,12 @@ final class GameScene: SKScene {
     private func showStageSummary(victory: Bool) {
         isGameOver = true
         let hpPercent = Int((Double(coreHP) / Double(maxCoreHP)) * 100.0)
+        let earnedShards: Int
         if victory {
             SoundEngine.shared.play(.stageClear)
-            SaveManager.shared.recordStageClear(stageId: selectedStage.id, remainingHPPercent: hpPercent, score: score, kills: defeatCount)
+            earnedShards = SaveManager.shared.recordStageClear(stageId: selectedStage.id, remainingHPPercent: hpPercent, score: score, kills: defeatCount)
         } else {
-            SaveManager.shared.recordRunStats(score: score, kills: defeatCount)
+            earnedShards = SaveManager.shared.recordRunStats(score: score, kills: defeatCount)
         }
 
         let container = SKNode()
@@ -1294,8 +1396,8 @@ final class GameScene: SKScene {
         card.addChild(sub)
 
         let statLine = SKLabelNode(fontNamed: "AvenirNext-Medium")
-        statLine.text = "SCORE: \(score)   •   SLAIN: \(defeatCount)   •   LVL \(playerLevel)"
-        statLine.fontSize = 12.5
+        statLine.text = "SCORE: \(score)  •  SLAIN: \(defeatCount)  •  +◈\(earnedShards) SHARDS"
+        statLine.fontSize = 12
         statLine.fontColor = .white
         statLine.position = CGPoint(x: 0, y: -12)
         card.addChild(statLine)
