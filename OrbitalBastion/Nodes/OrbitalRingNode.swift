@@ -8,6 +8,8 @@ final class OrbitalRingNode: SKNode {
     var angularVelocity: CGFloat = 0.0
     var shieldArcAngle: CGFloat = .pi / 3.0
     var fireRateMultiplier: CGFloat = 1.0
+    var turretDamageMultiplier: CGFloat = 1.0
+    var turretExtraProjectiles: Int = 0
 
     // Passive Upgrade States
     var hasFrostNovaSpin: Bool = false
@@ -26,7 +28,7 @@ final class OrbitalRingNode: SKNode {
         super.init()
 
         buildTrackVisuals()
-        setupInitialSockets()
+        setupEmptySockets()
         addChild(orbitBladesContainer)
     }
 
@@ -35,36 +37,31 @@ final class OrbitalRingNode: SKNode {
     }
 
     private func buildTrackVisuals() {
-        let outerTrack = SKShapeNode(circleOfRadius: ringRadius + 7)
+        let outerTrack = SKShapeNode(circleOfRadius: ringRadius + 8)
         outerTrack.strokeColor = GamePalette.ringMetal
-        outerTrack.lineWidth = 2.5
+        outerTrack.lineWidth = 2.0
         outerTrack.fillColor = .clear
         addChild(outerTrack)
 
         let mainTrack = SKShapeNode(circleOfRadius: ringRadius)
-        mainTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.38)
-        mainTrack.lineWidth = 6.0
+        mainTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.32)
+        mainTrack.lineWidth = 5.0
         mainTrack.fillColor = .clear
         addChild(mainTrack)
 
-        let innerTrack = SKShapeNode(circleOfRadius: ringRadius - 7)
+        let innerTrack = SKShapeNode(circleOfRadius: ringRadius - 8)
         innerTrack.strokeColor = GamePalette.ringMetal
-        innerTrack.lineWidth = 2.0
+        innerTrack.lineWidth = 1.5
         innerTrack.fillColor = .clear
         addChild(innerTrack)
     }
 
-    private func setupInitialSockets() {
+    /// Mulai game dengan cincin kosong — pemain bebas membangun loadout dari awal
+    private func setupEmptySockets() {
         sockets.removeAll()
         for i in 0..<6 {
             let angle = CGFloat(i) * (.pi / 3.0)
-            var initialAttachment: RingAttachmentType? = nil
-            if i == 1 {
-                initialAttachment = .deflectorShield
-            } else if i == 4 {
-                initialAttachment = .rapidGatling
-            }
-            let socket = RingSocket(index: i, localAngle: angle, attachment: initialAttachment)
+            let socket = RingSocket(index: i, localAngle: angle, attachment: nil)
             sockets.append(socket)
 
             let container = socketContainers[i]
@@ -75,19 +72,25 @@ final class OrbitalRingNode: SKNode {
         }
     }
 
-    func mountOrUpgrade(_ type: RingAttachmentType) {
-        if let existingIndex = sockets.firstIndex(where: { $0.attachment == type && $0.tier < 3 }) {
-            sockets[existingIndex].tier += 1
-            rebuildSocketVisual(at: existingIndex)
-            pulseSocketFeedback(at: existingIndex)
-            return
-        }
+    var hasAnyTurret: Bool {
+        sockets.contains { $0.attachment != nil && $0.attachment != .deflectorShield }
+    }
 
+    var hasAnyShield: Bool {
+        sockets.contains { $0.attachment == .deflectorShield }
+    }
+
+    func mountOrUpgrade(_ type: RingAttachmentType) {
+        // Prioritaskan mengisi slot kosong terlebih dahulu sampai semua socket terisi, lalu upgrade Tier
         if let emptyIndex = sockets.firstIndex(where: { $0.attachment == nil }) {
             sockets[emptyIndex].attachment = type
             sockets[emptyIndex].tier = 1
             rebuildSocketVisual(at: emptyIndex)
             pulseSocketFeedback(at: emptyIndex)
+        } else if let existingIndex = sockets.firstIndex(where: { $0.attachment == type && $0.tier < 3 }) {
+            sockets[existingIndex].tier += 1
+            rebuildSocketVisual(at: existingIndex)
+            pulseSocketFeedback(at: existingIndex)
         } else if let lowestIndex = sockets.indices.min(by: { sockets[$0].tier < sockets[$1].tier }) {
             sockets[lowestIndex].tier += 1
             rebuildSocketVisual(at: lowestIndex)
@@ -98,13 +101,17 @@ final class OrbitalRingNode: SKNode {
     private func pulseSocketFeedback(at index: Int) {
         let container = socketContainers[index]
         container.run(SKAction.sequence([
-            SKAction.scale(to: 1.35, duration: 0.12),
+            SKAction.scale(to: 1.38, duration: 0.12),
             SKAction.scale(to: 1.0, duration: 0.14)
         ]))
     }
 
-    func expandShieldArc(multiplier: CGFloat = 1.35) {
-        shieldArcAngle = min(.pi * 0.68, shieldArcAngle * multiplier)
+    func expandShieldArc(multiplier: CGFloat = 1.40) {
+        shieldArcAngle = min(.pi * 0.72, shieldArcAngle * multiplier)
+        if !hasAnyShield {
+            mountOrUpgrade(.deflectorShield)
+            return
+        }
         for i in sockets.indices where sockets[i].attachment == .deflectorShield {
             rebuildSocketVisual(at: i)
         }
@@ -116,7 +123,6 @@ final class OrbitalRingNode: SKNode {
         orbitBladesContainer.removeAllChildren()
 
         let orbitR = ringRadius + 34.0
-        // Subtle dashed orbit track for the twin blades
         let guideRing = SKShapeNode(circleOfRadius: orbitR)
         guideRing.strokeColor = GamePalette.crimsonAlert.withAlphaComponent(0.18)
         guideRing.lineWidth = 1.0
@@ -127,7 +133,6 @@ final class OrbitalRingNode: SKNode {
             let bladeGroup = SKNode()
             bladeGroup.position = CGPoint(x: CGFloat(side) * orbitR, y: 0)
 
-            // Crescent Energy Blade shape
             let bladePath = CGMutablePath()
             bladePath.move(to: CGPoint(x: 0, y: 18))
             bladePath.addQuadCurve(to: CGPoint(x: 0, y: -18), control: CGPoint(x: CGFloat(side) * 14, y: 0))
@@ -150,7 +155,6 @@ final class OrbitalRingNode: SKNode {
         }
     }
 
-    /// Memutar cincin dan mengembalikan true jika Frost Nova Spin terpicu (setiap 180 derajat)
     @discardableResult
     func applyRotationDelta(_ delta: CGFloat) -> Bool {
         zRotation += delta
@@ -164,7 +168,6 @@ final class OrbitalRingNode: SKNode {
         return false
     }
 
-    /// Hanya memperbarui inersia rotasi cincin saat jari dilepas
     @discardableResult
     func updateRingInertia(dt: TimeInterval) -> Bool {
         guard abs(angularVelocity) > 0.001 else {
@@ -177,11 +180,9 @@ final class OrbitalRingNode: SKNode {
         return triggeredNova
     }
 
-    /// Selalu dipanggil setiap frame (baik saat drag maupun idle) agar Twin Orbit Blades tidak pernah berhenti!
     func updateOrbitBlades(dt: TimeInterval) {
         guard hasOrbitBlades else { return }
         orbitBladeAngle += 3.6 * CGFloat(dt)
-        // Gunakan world-independent rotation agar kecepatan putar bilah stabil meskipun cincin diputar cepat
         orbitBladesContainer.zRotation = orbitBladeAngle - zRotation
     }
 
@@ -217,7 +218,7 @@ final class OrbitalRingNode: SKNode {
         sockets[index].cooldownTimer -= dt * Double(fireRateMultiplier)
         if sockets[index].cooldownTimer <= 0 {
             let tierBonus = 1.0 - Double(sockets[index].tier - 1) * 0.14
-            sockets[index].cooldownTimer = type.baseCooldown * max(0.55, tierBonus)
+            sockets[index].cooldownTimer = type.baseCooldown * max(0.50, tierBonus)
             return true
         }
         return false
@@ -250,16 +251,20 @@ final class OrbitalRingNode: SKNode {
         let container = socketContainers[index]
         container.removeAllChildren()
 
-        let baseMount = SKShapeNode(circleOfRadius: 10)
+        let baseMount = SKShapeNode(circleOfRadius: 9)
         baseMount.fillColor = GamePalette.bgObsidian
         baseMount.strokeColor = GamePalette.ringMetal
-        baseMount.lineWidth = 2.0
+        baseMount.lineWidth = 1.8
         container.addChild(baseMount)
 
         guard let type = sockets[index].attachment else {
-            let emptyDot = SKShapeNode(circleOfRadius: 3)
+            let emptyDot = SKShapeNode(circleOfRadius: 3.2)
             emptyDot.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.35)
             emptyDot.strokeColor = .clear
+            emptyDot.run(SKAction.repeatForever(SKAction.sequence([
+                SKAction.fadeAlpha(to: 0.85, duration: 0.9),
+                SKAction.fadeAlpha(to: 0.25, duration: 0.9)
+            ])))
             container.addChild(emptyDot)
             return
         }

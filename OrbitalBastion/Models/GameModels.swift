@@ -1,98 +1,116 @@
 import SpriteKit
 
 enum GamePalette {
-    static let bgObsidian   = SKColor(red: 0.047, green: 0.059, blue: 0.094, alpha: 1.0) // #0C0F18
-    static let radarLine    = SKColor(red: 0.110, green: 0.145, blue: 0.220, alpha: 0.55)
-    static let ringMetal    = SKColor(red: 0.220, green: 0.260, blue: 0.350, alpha: 1.0)
-    static let cyanElectric = SKColor(red: 0.000, green: 0.824, blue: 1.000, alpha: 1.0) // #00D2FF
-    static let solarGold    = SKColor(red: 1.000, green: 0.820, blue: 0.251, alpha: 1.0) // #FFD140
-    static let frostIce     = SKColor(red: 0.450, green: 0.940, blue: 1.000, alpha: 1.0)
-    static let voidPurple   = SKColor(red: 0.686, green: 0.275, blue: 0.961, alpha: 1.0)
-    static let crimsonAlert = SKColor(red: 1.000, green: 0.235, blue: 0.353, alpha: 1.0)
-    static let emeraldCore  = SKColor(red: 0.180, green: 0.920, blue: 0.580, alpha: 1.0)
+    static let bgObsidian      = SKColor(red: 0.04, green: 0.05, blue: 0.09, alpha: 1.0)
+    static let cardSurface     = SKColor(red: 0.07, green: 0.09, blue: 0.15, alpha: 0.97)
+    static let cyanElectric    = SKColor(red: 0.00, green: 0.85, blue: 1.00, alpha: 1.0)
+    static let solarGold       = SKColor(red: 1.00, green: 0.78, blue: 0.18, alpha: 1.0)
+    static let frostIce        = SKColor(red: 0.42, green: 0.93, blue: 1.00, alpha: 1.0)
+    static let crimsonAlert    = SKColor(red: 1.00, green: 0.25, blue: 0.38, alpha: 1.0)
+    static let emeraldPassive  = SKColor(red: 0.18, green: 0.90, blue: 0.58, alpha: 1.0)
+    static let voidPurple      = SKColor(red: 0.65, green: 0.30, blue: 1.00, alpha: 1.0)
+    static let ringMetal       = SKColor(red: 0.20, green: 0.25, blue: 0.34, alpha: 1.0)
+    static let radarLine       = SKColor(red: 0.11, green: 0.16, blue: 0.24, alpha: 0.55)
 }
 
 enum RingAttachmentType: String, CaseIterable {
-    case deflectorShield = "Aegis Shield"
-    case rapidGatling   = "Rapid Gatling"
-    case goldenLaser    = "Golden Laser"
-    case cyanFrost      = "Frost Cone"
+    case deflectorShield
+    case rapidGatling
+    case goldenLaser
+    case cyanFrost
 
-    var accentColor: SKColor {
+    var displayName: String {
         switch self {
-        case .deflectorShield: return GamePalette.cyanElectric
-        case .rapidGatling:   return SKColor.orange
-        case .goldenLaser:    return GamePalette.solarGold
-        case .cyanFrost:      return GamePalette.frostIce
+        case .deflectorShield: return "Deflector Shield"
+        case .rapidGatling:    return "Rapid Gatling"
+        case .goldenLaser:     return "Golden Laser"
+        case .cyanFrost:       return "Frost Cone"
         }
     }
 
     var baseCooldown: TimeInterval {
         switch self {
-        case .deflectorShield: return 0.0
-        case .rapidGatling:   return 0.28
-        case .goldenLaser:    return 0.95
-        case .cyanFrost:      return 0.45
+        case .deflectorShield: return 0
+        case .rapidGatling:    return 0.44
+        case .goldenLaser:     return 1.30
+        case .cyanFrost:       return 0.90
         }
     }
 
-    var range: CGFloat {
+    var accentColor: SKColor {
         switch self {
-        case .deflectorShield: return 0.0
-        case .rapidGatling:   return 220.0
-        case .goldenLaser:    return 290.0
-        case .cyanFrost:      return 155.0
+        case .deflectorShield: return GamePalette.cyanElectric
+        case .rapidGatling:    return .orange
+        case .goldenLaser:     return GamePalette.solarGold
+        case .cyanFrost:       return GamePalette.frostIce
         }
     }
 }
 
 struct RingSocket {
     let index: Int
-    let localAngle: CGFloat // Radians relative to ring rotation
+    let localAngle: CGFloat
     var attachment: RingAttachmentType?
     var tier: Int = 1
     var cooldownTimer: TimeInterval = 0
 }
 
 enum EnemyType {
-    case swarmer   // Fast purple void creature
-    case golem     // Heavy crimson tank
-    case sniper    // Ranged eye-drone (shoots deflectable bolts)
-    case boss      // Wave 5 Eclipse Boss
+    case swarmer
+    case golem
+    case sniper
+    case boss
 }
 
-enum UpgradeCategory {
-    case turret
-    case keeper
-    case ringPassive
+enum CardCategory: String {
+    case weaponUnlock  = "WEAPON"
+    case weaponUpgrade = "TURRET UPGRADE"
+    case keeperAttr    = "KEEPER"
+    case passiveSkill  = "PASSIVE"
+
+    var badgeColor: SKColor {
+        switch self {
+        case .weaponUnlock:  return GamePalette.solarGold
+        case .weaponUpgrade: return SKColor.orange
+        case .keeperAttr:    return GamePalette.cyanElectric
+        case .passiveSkill:  return GamePalette.emeraldPassive
+        }
+    }
 }
 
-struct UpgradeCard: Identifiable {
+struct UpgradeCard {
     let id: String
     let title: String
     let subtitle: String
-    let category: UpgradeCategory
-    let accentColor: SKColor
+    let category: CardCategory
+
+    var accentColor: SKColor { category.badgeColor }
 }
 
 enum UpgradeCatalog {
     static let allCards: [UpgradeCard] = [
-        // Turret Cards
-        UpgradeCard(id: "add_laser", title: "GOLDEN LASER", subtitle: "Mounts a piercing sniper laser spire to the orbital ring.", category: .turret, accentColor: GamePalette.solarGold),
-        UpgradeCard(id: "add_frost", title: "FROST CONE", subtitle: "Mounts a cryo emitter that slows foes & enables Shatter Crits.", category: .turret, accentColor: GamePalette.frostIce),
-        UpgradeCard(id: "add_gatling", title: "RAPID GATLING", subtitle: "Mounts a high-cadence kinetic turret to an open socket.", category: .turret, accentColor: .orange),
-        UpgradeCard(id: "turret_overclock", title: "RING OVERCLOCK", subtitle: "Increases fire rate of all mounted turrets by +25%.", category: .turret, accentColor: GamePalette.solarGold),
+        // 1. WEAPON UNLOCK / MOUNT (Mendapatkan Senjata / Perisai di Cincin)
+        UpgradeCard(id: "mount_gatling", title: "Mount Gatling", subtitle: "Attach auto-firing kinetic turret to ring", category: .weaponUnlock),
+        UpgradeCard(id: "mount_laser", title: "Mount Solar Laser", subtitle: "Attach piercing golden beam turret", category: .weaponUnlock),
+        UpgradeCard(id: "mount_frost", title: "Mount Frost Cone", subtitle: "Attach cryo emitter that slows enemies", category: .weaponUnlock),
+        UpgradeCard(id: "mount_shield", title: "Mount Aegis Shield", subtitle: "Attach curved barrier to block & parry", category: .weaponUnlock),
 
-        // Keeper Cards
-        UpgradeCard(id: "keeper_triple", title: "TRIPLE SHOT", subtitle: "The Keeper fires three light bolts in a spread.", category: .keeper, accentColor: GamePalette.voidPurple),
-        UpgradeCard(id: "keeper_ricochet", title: "RICOCHET BOLTS", subtitle: "Keeper projectiles bounce to 1 nearby enemy.", category: .keeper, accentColor: GamePalette.cyanElectric),
-        UpgradeCard(id: "keeper_pierce", title: "SOLAR PIERCE", subtitle: "Keeper bolts pierce through up to 2 enemies.", category: .keeper, accentColor: GamePalette.solarGold),
-        UpgradeCard(id: "keeper_haste", title: "KEEPER HASTE", subtitle: "Increases The Keeper's attack speed by +35%.", category: .keeper, accentColor: GamePalette.voidPurple),
+        // 2. WEAPON UPGRADE (Upgrade Atribut & Skill Senjata Cincin)
+        UpgradeCard(id: "turret_overclock", title: "Turret Overclock", subtitle: "+30% fire rate for all ring turrets", category: .weaponUpgrade),
+        UpgradeCard(id: "turret_caliber", title: "Heavy Ordnance", subtitle: "+35% damage for all ring turrets", category: .weaponUpgrade),
+        UpgradeCard(id: "turret_multishot", title: "Split Barrel", subtitle: "Ring turrets fire +1 extra projectile", category: .weaponUpgrade),
+        UpgradeCard(id: "wide_shield", title: "Wide Aegis Arc", subtitle: "+40% shield arc width & parry window", category: .weaponUpgrade),
 
-        // Ring Passive Cards
-        UpgradeCard(id: "frost_nova_spin", title: "FROST NOVA SPIN", subtitle: "Spinning 180° releases a freezing shockwave around the ring.", category: .ringPassive, accentColor: GamePalette.frostIce),
-        UpgradeCard(id: "wide_shield", title: "WIDE AEGIS ARC", subtitle: "Expands Deflector Shield arc width by +40%.", category: .ringPassive, accentColor: GamePalette.cyanElectric),
-        UpgradeCard(id: "orbit_blades", title: "TWIN ORBIT BLADES", subtitle: "Two energy blades orbit outside the ring, slicing foes.", category: .ringPassive, accentColor: GamePalette.crimsonAlert),
-        UpgradeCard(id: "vampiric_core", title: "CORE RESTORE", subtitle: "Restores +20 Prisma Core HP immediately & +5 per level.", category: .ringPassive, accentColor: GamePalette.emeraldCore)
+        // 3. KEEPER ATTRIBUTES & SKILL (Upgrade Karakter Utama di Tengah)
+        UpgradeCard(id: "keeper_triple", title: "Multi-Volley", subtitle: "+2 spread bolts fired by The Keeper", category: .keeperAttr),
+        UpgradeCard(id: "keeper_haste", title: "Keeper Haste", subtitle: "+35% Keeper attack speed", category: .keeperAttr),
+        UpgradeCard(id: "keeper_power", title: "Plasma Core Bolts", subtitle: "+35% Keeper bolt damage", category: .keeperAttr),
+        UpgradeCard(id: "keeper_ricochet", title: "Ricochet Bolts", subtitle: "Keeper bolts bounce to nearby foes", category: .keeperAttr),
+
+        // 4. PASSIVE & UTILITY SKILLS
+        UpgradeCard(id: "orbit_blades", title: "Twin Orbit Blades", subtitle: "2 crimson blades continuously slice foes", category: .passiveSkill),
+        UpgradeCard(id: "frost_nova_spin", title: "Frost Nova Spin", subtitle: "Spin ring 180° to release freezing wave", category: .passiveSkill),
+        UpgradeCard(id: "vampiric_core", title: "Core Restoration", subtitle: "Heal +25% HP now & +6% per level up", category: .passiveSkill),
+        UpgradeCard(id: "overdrive_amp", title: "Pulse Capacitor", subtitle: "+45% faster Overdrive Pulse recharge", category: .passiveSkill)
     ]
 }
