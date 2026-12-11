@@ -42,7 +42,7 @@ final class OrbitalRingNode: SKNode {
         addChild(outerTrack)
 
         let mainTrack = SKShapeNode(circleOfRadius: ringRadius)
-        mainTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.35)
+        mainTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.38)
         mainTrack.lineWidth = 6.0
         mainTrack.fillColor = .clear
         addChild(mainTrack)
@@ -79,6 +79,7 @@ final class OrbitalRingNode: SKNode {
         if let existingIndex = sockets.firstIndex(where: { $0.attachment == type && $0.tier < 3 }) {
             sockets[existingIndex].tier += 1
             rebuildSocketVisual(at: existingIndex)
+            pulseSocketFeedback(at: existingIndex)
             return
         }
 
@@ -86,10 +87,20 @@ final class OrbitalRingNode: SKNode {
             sockets[emptyIndex].attachment = type
             sockets[emptyIndex].tier = 1
             rebuildSocketVisual(at: emptyIndex)
+            pulseSocketFeedback(at: emptyIndex)
         } else if let lowestIndex = sockets.indices.min(by: { sockets[$0].tier < sockets[$1].tier }) {
             sockets[lowestIndex].tier += 1
             rebuildSocketVisual(at: lowestIndex)
+            pulseSocketFeedback(at: lowestIndex)
         }
+    }
+
+    private func pulseSocketFeedback(at index: Int) {
+        let container = socketContainers[index]
+        container.run(SKAction.sequence([
+            SKAction.scale(to: 1.35, duration: 0.12),
+            SKAction.scale(to: 1.0, duration: 0.14)
+        ]))
     }
 
     func expandShieldArc(multiplier: CGFloat = 1.35) {
@@ -104,18 +115,42 @@ final class OrbitalRingNode: SKNode {
         hasOrbitBlades = true
         orbitBladesContainer.removeAllChildren()
 
+        let orbitR = ringRadius + 34.0
+        // Subtle dashed orbit track for the twin blades
+        let guideRing = SKShapeNode(circleOfRadius: orbitR)
+        guideRing.strokeColor = GamePalette.crimsonAlert.withAlphaComponent(0.18)
+        guideRing.lineWidth = 1.0
+        guideRing.fillColor = .clear
+        orbitBladesContainer.addChild(guideRing)
+
         for side in [-1.0, 1.0] {
-            let blade = SKShapeNode(rectOf: CGSize(width: 22, height: 6), cornerRadius: 3)
+            let bladeGroup = SKNode()
+            bladeGroup.position = CGPoint(x: CGFloat(side) * orbitR, y: 0)
+
+            // Crescent Energy Blade shape
+            let bladePath = CGMutablePath()
+            bladePath.move(to: CGPoint(x: 0, y: 18))
+            bladePath.addQuadCurve(to: CGPoint(x: 0, y: -18), control: CGPoint(x: CGFloat(side) * 14, y: 0))
+            bladePath.addQuadCurve(to: CGPoint(x: 0, y: 18), control: CGPoint(x: CGFloat(side) * 4, y: 0))
+            bladePath.closeSubpath()
+
+            let blade = SKShapeNode(path: bladePath)
             blade.fillColor = GamePalette.crimsonAlert
             blade.strokeColor = .white
-            blade.lineWidth = 1.2
-            blade.glowWidth = 3.0
-            blade.position = CGPoint(x: CGFloat(side) * (ringRadius + 32.0), y: 0)
-            orbitBladesContainer.addChild(blade)
+            blade.lineWidth = 1.4
+            blade.glowWidth = 4.0
+            bladeGroup.addChild(blade)
+
+            let coreDot = SKShapeNode(circleOfRadius: 4.5)
+            coreDot.fillColor = GamePalette.solarGold
+            coreDot.strokeColor = .clear
+            bladeGroup.addChild(coreDot)
+
+            orbitBladesContainer.addChild(bladeGroup)
         }
     }
 
-    /// Memutar cincin dan mengembalikan true jika Frost Nova Spin terpicu (setiap 180 derajat / pi radian)
+    /// Memutar cincin dan mengembalikan true jika Frost Nova Spin terpicu (setiap 180 derajat)
     @discardableResult
     func applyRotationDelta(_ delta: CGFloat) -> Bool {
         zRotation += delta
@@ -129,32 +164,52 @@ final class OrbitalRingNode: SKNode {
         return false
     }
 
+    /// Hanya memperbarui inersia rotasi cincin saat jari dilepas
     @discardableResult
-    func updateInertiaAndBlades(dt: TimeInterval) -> Bool {
-        var triggeredNova = false
-        if abs(angularVelocity) > 0.001 {
-            let delta = angularVelocity * CGFloat(dt)
-            triggeredNova = applyRotationDelta(delta)
-            angularVelocity *= pow(0.06, CGFloat(dt))
-        } else {
+    func updateRingInertia(dt: TimeInterval) -> Bool {
+        guard abs(angularVelocity) > 0.001 else {
             angularVelocity = 0
+            return false
         }
-
-        if hasOrbitBlades {
-            orbitBladeAngle += 3.2 * CGFloat(dt)
-            orbitBladesContainer.zRotation = orbitBladeAngle
-        }
+        let delta = angularVelocity * CGFloat(dt)
+        let triggeredNova = applyRotationDelta(delta)
+        angularVelocity *= pow(0.06, CGFloat(dt))
         return triggeredNova
+    }
+
+    /// Selalu dipanggil setiap frame (baik saat drag maupun idle) agar Twin Orbit Blades tidak pernah berhenti!
+    func updateOrbitBlades(dt: TimeInterval) {
+        guard hasOrbitBlades else { return }
+        orbitBladeAngle += 3.6 * CGFloat(dt)
+        // Gunakan world-independent rotation agar kecepatan putar bilah stabil meskipun cincin diputar cepat
+        orbitBladesContainer.zRotation = orbitBladeAngle - zRotation
     }
 
     func orbitBladeWorldPositions() -> [CGPoint] {
         guard hasOrbitBlades else { return [] }
-        let totalAngle = zRotation + orbitBladeAngle
-        let r = ringRadius + 32.0
+        let r = ringRadius + 34.0
         return [
-            CGPoint(x: position.x + cos(totalAngle) * r, y: position.y + sin(totalAngle) * r),
-            CGPoint(x: position.x - cos(totalAngle) * r, y: position.y - sin(totalAngle) * r)
+            CGPoint(x: position.x + cos(orbitBladeAngle) * r, y: position.y + sin(orbitBladeAngle) * r),
+            CGPoint(x: position.x - cos(orbitBladeAngle) * r, y: position.y - sin(orbitBladeAngle) * r)
         ]
+    }
+
+    func triggerTurretRecoil(at index: Int) {
+        let container = socketContainers[index]
+        let angle = sockets[index].localAngle
+        let kick = SKAction.moveBy(x: -cos(angle) * 4.5, y: -sin(angle) * 4.5, duration: 0.04)
+        let recover = SKAction.moveBy(x: cos(angle) * 4.5, y: sin(angle) * 4.5, duration: 0.08)
+        container.run(SKAction.sequence([kick, recover]))
+    }
+
+    func triggerShieldImpactFlash() {
+        for i in sockets.indices where sockets[i].attachment == .deflectorShield {
+            let container = socketContainers[i]
+            container.run(SKAction.sequence([
+                SKAction.scale(to: 1.24, duration: 0.05),
+                SKAction.scale(to: 1.0, duration: 0.10)
+            ]))
+        }
     }
 
     func tickSocketCooldown(at index: Int, dt: TimeInterval) -> Bool {

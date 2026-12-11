@@ -6,7 +6,7 @@ final class GameViewController: UIViewController {
         super.viewDidLoad()
 
         guard let skView = self.view as? SKView else { return }
-        let scene = GameScene(size: view.bounds.size)
+        let scene = MainMenuScene(size: view.bounds.size)
         scene.scaleMode = .aspectFill
 
         skView.presentScene(scene)

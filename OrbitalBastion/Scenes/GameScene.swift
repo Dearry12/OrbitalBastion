@@ -2,13 +2,19 @@ import SpriteKit
 import UIKit
 
 final class GameScene: SKScene {
+    var selectedStage: StageInfo = StageCatalog.stages[0]
+
+    // Dedicated World Layer for Micro Screen Shake
+    private let worldLayer = SKNode()
+    private var damageVignette: SKShapeNode!
+
     private var orbitalRing: OrbitalRingNode!
     private var keeper: KeeperNode!
 
     private var enemies: [EnemyNode] = []
     private var projectiles: [ProjectileNode] = []
 
-    // Game State
+    // Game & Score State
     private var coreHP: Int = 100
     private let maxCoreHP: Int = 100
     private var currentWave: Int = 1
@@ -17,24 +23,31 @@ final class GameScene: SKScene {
     private var currentEXP: Int = 0
     private var expToNextLevel: Int = 95
     private var pulseCharge: CGFloat = 100.0
+    private var score: Int = 0
+    private var defeatCount: Int = 0
+    private var isGameOver: Bool = false
 
-    // Roguelike Build Stats (Modified by 12 Level-Up Cards)
+    // Roguelike Build Stats
     private var keeperShotCount: Int = 1
     private var keeperRicochetCount: Int = 0
     private var keeperPierceCount: Int = 0
     private var keeperCooldownInterval: TimeInterval = 0.50
     private var vampiricHealPerLevel: Int = 0
 
-    // Level-Up Draft State
+    // Modal Overlays
     private var levelUpOverlay: LevelUpOverlayNode?
+    private var endSummaryOverlay: SKNode?
     private var pendingLevelUps: Int = 0
-    private var isDraftPaused: Bool { levelUpOverlay != nil }
+    private var isPausedByModal: Bool { levelUpOverlay != nil || endSummaryOverlay != nil }
 
-    // Combat Timers
+    // Combat & Visual Timers
     private var keeperFireTimer: TimeInterval = 0.0
     private var waveSpawnTimer: TimeInterval = 0.0
     private var enemiesRemainingToSpawn: Int = 12
     private var waveClearDelayTimer: TimeInterval = 0.0
+    private var bossVolleyTimer: TimeInterval = 3.2
+    private var radarPulseTimer: TimeInterval = 0.0
+    private var bladeTrailTimer: TimeInterval = 0.0
 
     // HUD Nodes
     private var hpLabel: SKLabelNode!
@@ -58,10 +71,13 @@ final class GameScene: SKScene {
         backgroundColor = GamePalette.bgObsidian
         arenaCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.50)
 
+        addChild(worldLayer)
+
         buildArenaBackdrop()
         buildCoreAndRing()
         buildHUD()
         buildBottomGestureGuide()
+        buildDamageVignette()
         setupWave(1)
     }
 
@@ -73,7 +89,7 @@ final class GameScene: SKScene {
             circle.strokeColor = GamePalette.radarLine
             circle.lineWidth = (r == 112) ? 1.5 : 1.0
             circle.fillColor = .clear
-            addChild(circle)
+            worldLayer.addChild(circle)
         }
 
         for i in 0..<8 {
@@ -84,7 +100,7 @@ final class GameScene: SKScene {
             let lane = SKShapeNode(path: path)
             lane.strokeColor = GamePalette.radarLine.withAlphaComponent(0.32)
             lane.lineWidth = 1.0
-            addChild(lane)
+            worldLayer.addChild(lane)
         }
     }
 
@@ -92,16 +108,26 @@ final class GameScene: SKScene {
         keeper = KeeperNode()
         keeper.position = arenaCenter
         keeper.zPosition = 10
-        addChild(keeper)
+        worldLayer.addChild(keeper)
 
         orbitalRing = OrbitalRingNode(radius: 112.0)
         orbitalRing.position = arenaCenter
         orbitalRing.zPosition = 12
-        addChild(orbitalRing)
+        worldLayer.addChild(orbitalRing)
+    }
+
+    private func buildDamageVignette() {
+        damageVignette = SKShapeNode(rectOf: size)
+        damageVignette.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        damageVignette.fillColor = .clear
+        damageVignette.strokeColor = GamePalette.crimsonAlert
+        damageVignette.lineWidth = 18.0
+        damageVignette.alpha = 0.0
+        damageVignette.zPosition = 90
+        addChild(damageVignette)
     }
 
     private func buildHUD() {
-        // Ensure clean clearance below Dynamic Island on modern iPhones
         let safeTop = max(view?.safeAreaInsets.top ?? 58.0, 58.0)
         let hudY = size.height - safeTop - 26.0
 
@@ -189,10 +215,12 @@ final class GameScene: SKScene {
     private func setupWave(_ wave: Int) {
         currentWave = wave
         waveLabel.text = String(format: "WAVE %02d / %02d", currentWave, totalWaves)
-        enemiesRemainingToSpawn = (wave == 5) ? 10 : (10 + wave * 3)
-        waveSpawnTimer = 0.8
+        enemiesRemainingToSpawn = (wave == 5) ? 8 : (10 + wave * 3)
+        waveSpawnTimer = 0.75
 
         if wave == 5 {
+            triggerScreenShake(intensity: 6.0, duration: 0.35)
+            spawnFloatingTag("BOSS INCOMING: ECLIPSE HARBINGER", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 155), color: GamePalette.crimsonAlert)
             spawnEnemy(type: .boss)
         }
     }
@@ -200,14 +228,15 @@ final class GameScene: SKScene {
     private func spawnEnemy(type: EnemyType) {
         let angle = CGFloat.random(in: 0..<(2 * .pi))
         let spawnRadius = max(size.width, size.height) * 0.56
-        let enemy = EnemyNode(type: type, waveScale: 1.0 + CGFloat(currentWave - 1) * 0.18)
+        let waveScale = selectedStage.enemyScale * (1.0 + CGFloat(currentWave - 1) * 0.16)
+        let enemy = EnemyNode(type: type, waveScale: waveScale)
         enemy.position = CGPoint(
             x: arenaCenter.x + cos(angle) * spawnRadius,
             y: arenaCenter.y + sin(angle) * spawnRadius
         )
         enemy.zPosition = 15
         enemies.append(enemy)
-        addChild(enemy)
+        worldLayer.addChild(enemy)
     }
 
     // MARK: - Touch Controls
@@ -215,7 +244,13 @@ final class GameScene: SKScene {
         guard let touch = touches.first else { return }
         let location = touch.location(in: self)
 
-        // Handle Level-Up Card Draft Selection first
+        if endSummaryOverlay != nil {
+            let menu = MainMenuScene(size: size)
+            menu.scaleMode = .aspectFill
+            view?.presentScene(menu, transition: SKTransition.fade(withDuration: 0.35))
+            return
+        }
+
         if let overlay = levelUpOverlay {
             if overlay.handleTap(at: location) {
                 lightHaptic.impactOccurred()
@@ -235,7 +270,7 @@ final class GameScene: SKScene {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard !isDraftPaused, isDraggingRing, let touch = touches.first else { return }
+        guard !isPausedByModal, isDraggingRing, let touch = touches.first else { return }
         let location = touch.location(in: self)
         let currentAngle = atan2(location.y - arenaCenter.y, location.x - arenaCenter.x)
 
@@ -261,6 +296,8 @@ final class GameScene: SKScene {
     private func triggerOverdrivePulse() {
         pulseCharge = 0.0
         keeper.triggerPulseVFX()
+        SoundEngine.shared.play(.overdrivePulse)
+        triggerScreenShake(intensity: 7.5, duration: 0.30)
         heavyHaptic.impactOccurred()
 
         pulseButton.strokeColor = GamePalette.ringMetal
@@ -272,8 +309,9 @@ final class GameScene: SKScene {
             let dy = enemy.position.y - arenaCenter.y
             let dist = hypot(dx, dy)
             if dist < 240.0 && dist > 1.0 {
-                enemy.position.x += (dx / dist) * 75.0
-                enemy.position.y += (dy / dist) * 75.0
+                let pushDist: CGFloat = (enemy.type == .boss) ? 25.0 : 75.0
+                enemy.position.x += (dx / dist) * pushDist
+                enemy.position.y += (dy / dist) * pushDist
                 enemy.applyChill(duration: 2.0)
                 _ = enemy.takeDamage(35, allowShatter: true)
             }
@@ -281,6 +319,7 @@ final class GameScene: SKScene {
     }
 
     private func triggerFrostNovaRing() {
+        SoundEngine.shared.play(.shatterCrit)
         let nova = SKShapeNode(circleOfRadius: orbitalRing.ringRadius)
         nova.position = arenaCenter
         nova.strokeColor = GamePalette.frostIce
@@ -288,7 +327,7 @@ final class GameScene: SKScene {
         nova.glowWidth = 4.0
         nova.fillColor = GamePalette.frostIce.withAlphaComponent(0.12)
         nova.zPosition = 18
-        addChild(nova)
+        worldLayer.addChild(nova)
 
         nova.run(SKAction.sequence([
             SKAction.group([SKAction.scale(to: 2.1, duration: 0.30), SKAction.fadeOut(withDuration: 0.30)]),
@@ -310,6 +349,7 @@ final class GameScene: SKScene {
         guard levelUpOverlay == nil, pendingLevelUps > 0 else { return }
         pendingLevelUps -= 1
         isDraggingRing = false
+        SoundEngine.shared.play(.levelUp)
 
         let choices = Array(UpgradeCatalog.allCards.shuffled().prefix(3))
         let overlay = LevelUpOverlayNode(sceneSize: size, level: playerLevel, cards: choices)
@@ -328,41 +368,29 @@ final class GameScene: SKScene {
 
     private func applyUpgradeCard(_ card: UpgradeCard) {
         switch card.id {
-        case "add_laser":
-            orbitalRing.mountOrUpgrade(.goldenLaser)
-        case "add_frost":
-            orbitalRing.mountOrUpgrade(.cyanFrost)
-        case "add_gatling":
-            orbitalRing.mountOrUpgrade(.rapidGatling)
-        case "turret_overclock":
-            orbitalRing.fireRateMultiplier += 0.25
-        case "keeper_triple":
-            keeperShotCount = min(5, keeperShotCount + 2)
-        case "keeper_ricochet":
-            keeperRicochetCount += 1
-        case "keeper_pierce":
-            keeperPierceCount += 2
-        case "keeper_haste":
-            keeperCooldownInterval = max(0.18, keeperCooldownInterval * 0.65)
-        case "frost_nova_spin":
-            orbitalRing.hasFrostNovaSpin = true
-        case "wide_shield":
-            orbitalRing.expandShieldArc(multiplier: 1.40)
-        case "orbit_blades":
-            orbitalRing.enableOrbitBlades()
+        case "add_laser":        orbitalRing.mountOrUpgrade(.goldenLaser)
+        case "add_frost":        orbitalRing.mountOrUpgrade(.cyanFrost)
+        case "add_gatling":      orbitalRing.mountOrUpgrade(.rapidGatling)
+        case "turret_overclock": orbitalRing.fireRateMultiplier += 0.25
+        case "keeper_triple":    keeperShotCount = min(5, keeperShotCount + 2)
+        case "keeper_ricochet":  keeperRicochetCount += 1
+        case "keeper_pierce":    keeperPierceCount += 2
+        case "keeper_haste":     keeperCooldownInterval = max(0.18, keeperCooldownInterval * 0.65)
+        case "frost_nova_spin":  orbitalRing.hasFrostNovaSpin = true
+        case "wide_shield":      orbitalRing.expandShieldArc(multiplier: 1.40)
+        case "orbit_blades":     orbitalRing.enableOrbitBlades()
         case "vampiric_core":
             vampiricHealPerLevel += 5
             coreHP = min(maxCoreHP, coreHP + 20)
             hpLabel.text = "♥ \(coreHP)%"
-        default:
-            break
+        default: break
         }
         spawnFloatingTag(card.title, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 70), color: card.accentColor)
     }
 
     // MARK: - Main Update Loop
     override func update(_ currentTime: TimeInterval) {
-        if isDraftPaused {
+        if isPausedByModal || isGameOver {
             lastFrameTime = currentTime
             return
         }
@@ -370,12 +398,21 @@ final class GameScene: SKScene {
         let dt = lastFrameTime == 0 ? (1.0 / 60.0) : min(0.05, currentTime - lastFrameTime)
         lastFrameTime = currentTime
 
+        // 1. Update Ring Inertia (only when not actively dragging)
         if !isDraggingRing {
-            if orbitalRing.updateInertiaAndBlades(dt: dt) {
+            if orbitalRing.updateRingInertia(dt: dt) {
                 triggerFrostNovaRing()
             }
-        } else if orbitalRing.hasOrbitBlades {
-            _ = orbitalRing.updateInertiaAndBlades(dt: 0)
+        }
+
+        // 2. Always update Twin Orbit Blades continuously even while dragging!
+        orbitalRing.updateOrbitBlades(dt: dt)
+
+        // 3. Ambient Radar Sweep Pulse
+        radarPulseTimer += dt
+        if radarPulseTimer >= 2.8 {
+            radarPulseTimer = 0.0
+            spawnAmbientRadarPulse()
         }
 
         if pulseCharge < 100.0 {
@@ -396,6 +433,24 @@ final class GameScene: SKScene {
         cleanupDeadEntities()
     }
 
+    private func spawnAmbientRadarPulse() {
+        let sweep = SKShapeNode(circleOfRadius: 112.0)
+        sweep.position = arenaCenter
+        sweep.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.22)
+        sweep.lineWidth = 1.5
+        sweep.fillColor = .clear
+        sweep.zPosition = 2
+        worldLayer.addChild(sweep)
+
+        sweep.run(SKAction.sequence([
+            SKAction.group([
+                SKAction.scale(to: 3.1, duration: 1.6),
+                SKAction.fadeOut(withDuration: 1.6)
+            ]),
+            SKAction.removeFromParent()
+        ]))
+    }
+
     private func updateWaveSpawner(dt: TimeInterval) {
         if enemiesRemainingToSpawn > 0 {
             waveSpawnTimer -= dt
@@ -414,10 +469,13 @@ final class GameScene: SKScene {
             }
         } else if enemies.isEmpty {
             waveClearDelayTimer += dt
-            if waveClearDelayTimer >= 1.5 {
+            if waveClearDelayTimer >= 1.2 {
                 waveClearDelayTimer = 0.0
-                let nextWave = (currentWave < totalWaves) ? currentWave + 1 : 1
-                setupWave(nextWave)
+                if currentWave < totalWaves {
+                    setupWave(currentWave + 1)
+                } else {
+                    showStageSummary(victory: true)
+                }
             }
         }
     }
@@ -433,7 +491,10 @@ final class GameScene: SKScene {
 
         if keeperFireTimer <= 0 {
             keeperFireTimer = keeperCooldownInterval
+            SoundEngine.shared.play(.keeperShot)
             let origin = keeper.keeperWorldPosition()
+            spawnMuzzleFlash(at: origin, color: GamePalette.cyanElectric, radius: 7.0)
+
             let baseAngle = atan2(nearest.position.y - origin.y, nearest.position.x - origin.x)
             let speed: CGFloat = 460.0
             let spreadStep: CGFloat = 0.18
@@ -453,7 +514,7 @@ final class GameScene: SKScene {
                 )
                 bolt.zPosition = 20
                 projectiles.append(bolt)
-                addChild(bolt)
+                worldLayer.addChild(bolt)
             }
         }
     }
@@ -466,9 +527,11 @@ final class GameScene: SKScene {
             let muzzlePos = orbitalRing.socketWorldPosition(i)
             let fireAngle = orbitalRing.worldAngleForSocket(i)
             let tierMultiplier = 1.0 + CGFloat(orbitalRing.sockets[i].tier - 1) * 0.30
+            orbitalRing.triggerTurretRecoil(at: i)
 
             switch type {
             case .rapidGatling:
+                spawnMuzzleFlash(at: muzzlePos, color: .orange, radius: 6.5)
                 let speed: CGFloat = 540.0
                 let proj = ProjectileNode(
                     position: muzzlePos,
@@ -480,9 +543,11 @@ final class GameScene: SKScene {
                 )
                 proj.zPosition = 20
                 projectiles.append(proj)
-                addChild(proj)
+                worldLayer.addChild(proj)
 
             case .goldenLaser:
+                SoundEngine.shared.play(.laserBeam)
+                triggerScreenShake(intensity: 2.5, duration: 0.12)
                 firePiercingLaserBeam(from: muzzlePos, angle: fireAngle, damage: 44 * tierMultiplier)
 
             case .cyanFrost:
@@ -498,10 +563,27 @@ final class GameScene: SKScene {
         let bladePositions = orbitalRing.orbitBladeWorldPositions()
         guard !bladePositions.isEmpty else { return }
 
+        bladeTrailTimer += dt
+        let shouldSpawnTrail = bladeTrailTimer >= 0.045
+        if shouldSpawnTrail { bladeTrailTimer = 0.0 }
+
         for bladePos in bladePositions {
+            if shouldSpawnTrail {
+                let ghost = SKShapeNode(circleOfRadius: 5.5)
+                ghost.position = bladePos
+                ghost.fillColor = GamePalette.crimsonAlert.withAlphaComponent(0.45)
+                ghost.strokeColor = .clear
+                ghost.zPosition = 14
+                worldLayer.addChild(ghost)
+                ghost.run(SKAction.sequence([
+                    SKAction.group([SKAction.scale(to: 0.2, duration: 0.18), SKAction.fadeOut(withDuration: 0.18)]),
+                    SKAction.removeFromParent()
+                ]))
+            }
+
             for enemy in enemies where !enemy.isDead {
-                if hypot(bladePos.x - enemy.position.x, bladePos.y - enemy.position.y) <= enemy.collisionRadius + 14.0 {
-                    _ = enemy.takeDamage(65.0 * CGFloat(dt), allowShatter: true)
+                if hypot(bladePos.x - enemy.position.x, bladePos.y - enemy.position.y) <= enemy.collisionRadius + 16.0 {
+                    _ = enemy.takeDamage(72.0 * CGFloat(dt), allowShatter: true)
                 }
             }
         }
@@ -514,13 +596,25 @@ final class GameScene: SKScene {
         let path = CGMutablePath()
         path.move(to: origin)
         path.addLine(to: endPoint)
+
+        // Outer Golden Glow Beam
         let beam = SKShapeNode(path: path)
         beam.strokeColor = GamePalette.solarGold
-        beam.lineWidth = 4.5
-        beam.glowWidth = 5.0
+        beam.lineWidth = 6.0
+        beam.glowWidth = 6.0
         beam.zPosition = 25
-        addChild(beam)
-        beam.run(SKAction.sequence([SKAction.fadeOut(withDuration: 0.14), SKAction.removeFromParent()]))
+        worldLayer.addChild(beam)
+
+        // Inner White Hot Core Beam
+        let coreBeam = SKShapeNode(path: path)
+        coreBeam.strokeColor = .white
+        coreBeam.lineWidth = 2.0
+        coreBeam.zPosition = 26
+        worldLayer.addChild(coreBeam)
+
+        let fade = SKAction.sequence([SKAction.fadeOut(withDuration: 0.16), SKAction.removeFromParent()])
+        beam.run(fade)
+        coreBeam.run(fade)
 
         let dirX = cos(angle)
         let dirY = sin(angle)
@@ -532,7 +626,9 @@ final class GameScene: SKScene {
                 let perp = abs(toEnemyX * (-dirY) + toEnemyY * dirX)
                 if perp <= enemy.collisionRadius + 10.0 {
                     let result = enemy.takeDamage(damage, allowShatter: true)
+                    spawnImpactSparks(at: enemy.position, color: GamePalette.solarGold, count: 5)
                     if result.shattered {
+                        SoundEngine.shared.play(.shatterCrit)
                         spawnFloatingTag("SHATTER CRIT!", at: enemy.position, color: GamePalette.solarGold)
                     }
                 }
@@ -547,11 +643,11 @@ final class GameScene: SKScene {
         let wave = SKShapeNode(circleOfRadius: 10)
         wave.position = origin
         wave.strokeColor = GamePalette.frostIce
-        wave.fillColor = GamePalette.frostIce.withAlphaComponent(0.18)
+        wave.fillColor = GamePalette.frostIce.withAlphaComponent(0.20)
         wave.zPosition = 22
-        addChild(wave)
+        worldLayer.addChild(wave)
         wave.run(SKAction.sequence([
-            SKAction.group([SKAction.scale(to: 4.5, duration: 0.22), SKAction.fadeOut(withDuration: 0.22)]),
+            SKAction.group([SKAction.scale(to: 4.8, duration: 0.22), SKAction.fadeOut(withDuration: 0.22)]),
             SKAction.removeFromParent()
         ]))
 
@@ -578,7 +674,9 @@ final class GameScene: SKScene {
                 for enemy in enemies where !enemy.isDead {
                     if hypot(proj.position.x - enemy.position.x, proj.position.y - enemy.position.y) <= enemy.collisionRadius + 6.0 {
                         let result = enemy.takeDamage(proj.damage, allowShatter: true)
+                        spawnImpactSparks(at: proj.position, color: GamePalette.cyanElectric, count: 4)
                         if result.shattered {
+                            SoundEngine.shared.play(.shatterCrit)
                             spawnFloatingTag("SHATTER!", at: enemy.position, color: GamePalette.frostIce)
                         }
                         if proj.remainingRicochets > 0,
@@ -604,6 +702,11 @@ final class GameScene: SKScene {
                         )
                         proj.deflectToward(targetPos)
                         pulseCharge = min(100.0, pulseCharge + 22.0)
+                        score += 30
+                        orbitalRing.triggerShieldImpactFlash()
+                        spawnImpactSparks(at: proj.position, color: GamePalette.cyanElectric, count: 8)
+                        triggerScreenShake(intensity: 3.5, duration: 0.14)
+                        SoundEngine.shared.play(.shieldParry)
                         lightHaptic.impactOccurred()
                         spawnFloatingTag("PARRY!", at: proj.position, color: GamePalette.cyanElectric)
                     }
@@ -624,10 +727,9 @@ final class GameScene: SKScene {
                 if enemy.shootCooldown <= 0 {
                     enemy.shootCooldown = 2.6
                     let angle = atan2(arenaCenter.y - enemy.position.y, arenaCenter.x - enemy.position.x)
-                    let speed: CGFloat = 230.0
                     let shot = ProjectileNode(
                         position: enemy.position,
-                        velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
+                        velocity: CGVector(dx: cos(angle) * 230.0, dy: sin(angle) * 230.0),
                         damage: 12,
                         fromPlayer: false,
                         color: GamePalette.crimsonAlert,
@@ -635,7 +737,27 @@ final class GameScene: SKScene {
                     )
                     shot.zPosition = 20
                     projectiles.append(shot)
-                    addChild(shot)
+                    worldLayer.addChild(shot)
+                }
+            } else if enemy.type == .boss {
+                bossVolleyTimer -= dt
+                if bossVolleyTimer <= 0 {
+                    bossVolleyTimer = 3.0
+                    let baseAngle = atan2(arenaCenter.y - enemy.position.y, arenaCenter.x - enemy.position.x)
+                    for offset in [-0.26, 0.0, 0.26] {
+                        let angle = baseAngle + offset
+                        let shot = ProjectileNode(
+                            position: enemy.position,
+                            velocity: CGVector(dx: cos(angle) * 215.0, dy: sin(angle) * 215.0),
+                            damage: 14,
+                            fromPlayer: false,
+                            color: GamePalette.voidPurple,
+                            radius: 6.5
+                        )
+                        shot.zPosition = 20
+                        projectiles.append(shot)
+                        worldLayer.addChild(shot)
+                    }
                 }
             }
 
@@ -646,6 +768,9 @@ final class GameScene: SKScene {
                     enemy.position.x += cos(approachAngle) * 65.0
                     enemy.position.y += sin(approachAngle) * 65.0
                     _ = enemy.takeDamage(12, allowShatter: true)
+                    orbitalRing.triggerShieldImpactFlash()
+                    spawnImpactSparks(at: enemy.position, color: GamePalette.cyanElectric, count: 6)
+                    SoundEngine.shared.play(.shieldParry)
                     lightHaptic.impactOccurred()
                     spawnFloatingTag("BLOCKED", at: enemy.position, color: GamePalette.cyanElectric)
                 } else if distFromCenter <= 42.0 {
@@ -659,6 +784,21 @@ final class GameScene: SKScene {
     private func cleanupDeadEntities() {
         for enemy in enemies where enemy.isDead {
             if enemy.parent != nil {
+                let burstColor: SKColor
+                let burstCount: Int
+                switch enemy.type {
+                case .swarmer: burstColor = GamePalette.voidPurple; burstCount = 8
+                case .golem:   burstColor = GamePalette.crimsonAlert; burstCount = 14
+                case .sniper:  burstColor = GamePalette.cyanElectric; burstCount = 10
+                case .boss:    burstColor = GamePalette.solarGold; burstCount = 24
+                }
+                spawnImpactSparks(at: enemy.position, color: burstColor, count: burstCount)
+                if enemy.type == .boss || enemy.type == .golem {
+                    triggerScreenShake(intensity: enemy.type == .boss ? 10.0 : 4.0, duration: 0.25)
+                }
+
+                defeatCount += 1
+                score += enemy.expReward * 5
                 gainEXP(enemy.expReward)
                 enemy.removeFromParent()
             }
@@ -697,15 +837,127 @@ final class GameScene: SKScene {
     private func applyCoreDamage(_ dmg: Int) {
         coreHP = max(0, coreHP - dmg)
         hpLabel.text = "♥ \(coreHP)%"
+        SoundEngine.shared.play(.coreHit)
+        triggerScreenShake(intensity: 6.5, duration: 0.22)
         heavyHaptic.impactOccurred()
 
-        if coreHP <= 0 {
-            coreHP = maxCoreHP
-            hpLabel.text = "♥ 100%"
-            for e in enemies { e.removeFromParent() }
-            enemies.removeAll()
-            setupWave(1)
+        damageVignette.removeAllActions()
+        damageVignette.alpha = 0.75
+        damageVignette.run(SKAction.fadeOut(withDuration: 0.32))
+
+        if coreHP <= 0 && !isGameOver {
+            showStageSummary(victory: false)
         }
+    }
+
+    // MARK: - Juice & VFX Helpers
+    private func triggerScreenShake(intensity: CGFloat, duration: TimeInterval) {
+        worldLayer.removeAction(forKey: "shake")
+        worldLayer.position = .zero
+        let steps = max(2, Int(duration / 0.03))
+        var actions: [SKAction] = []
+        for i in 0..<steps {
+            let decay = 1.0 - (CGFloat(i) / CGFloat(steps))
+            let dx = CGFloat.random(in: -intensity...intensity) * decay
+            let dy = CGFloat.random(in: -intensity...intensity) * decay
+            actions.append(SKAction.move(to: CGPoint(x: dx, y: dy), duration: 0.03))
+        }
+        actions.append(SKAction.move(to: .zero, duration: 0.03))
+        worldLayer.run(SKAction.sequence(actions), withKey: "shake")
+    }
+
+    private func spawnMuzzleFlash(at pos: CGPoint, color: SKColor, radius: CGFloat) {
+        let flash = SKShapeNode(circleOfRadius: radius)
+        flash.position = pos
+        flash.fillColor = .white
+        flash.strokeColor = color
+        flash.lineWidth = 2.0
+        flash.zPosition = 24
+        worldLayer.addChild(flash)
+        flash.run(SKAction.sequence([
+            SKAction.group([SKAction.scale(to: 1.6, duration: 0.07), SKAction.fadeOut(withDuration: 0.07)]),
+            SKAction.removeFromParent()
+        ]))
+    }
+
+    private func spawnImpactSparks(at pos: CGPoint, color: SKColor, count: Int) {
+        for _ in 0..<count {
+            let spark = SKShapeNode(circleOfRadius: CGFloat.random(in: 2.0...3.8))
+            spark.position = pos
+            spark.fillColor = color
+            spark.strokeColor = .white
+            spark.lineWidth = 0.8
+            spark.zPosition = 28
+            worldLayer.addChild(spark)
+
+            let angle = CGFloat.random(in: 0..<(2 * .pi))
+            let dist = CGFloat.random(in: 18.0...48.0)
+            let move = SKAction.moveBy(x: cos(angle) * dist, y: sin(angle) * dist, duration: 0.24)
+            move.timingMode = .easeOut
+            spark.run(SKAction.sequence([
+                SKAction.group([move, SKAction.fadeOut(withDuration: 0.24), SKAction.scale(to: 0.1, duration: 0.24)]),
+                SKAction.removeFromParent()
+            ]))
+        }
+    }
+
+    private func showStageSummary(victory: Bool) {
+        isGameOver = true
+        if victory {
+            SoundEngine.shared.play(.stageClear)
+            SaveManager.shared.recordStageClear(stageId: selectedStage.id, remainingHPPercent: coreHP, score: score, kills: defeatCount)
+        } else {
+            SaveManager.shared.recordRunStats(score: score, kills: defeatCount)
+        }
+
+        let container = SKNode()
+        container.zPosition = 250
+
+        let dim = SKShapeNode(rectOf: size)
+        dim.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        dim.fillColor = SKColor.black.withAlphaComponent(0.82)
+        dim.strokeColor = .clear
+        container.addChild(dim)
+
+        let card = SKShapeNode(rectOf: CGSize(width: size.width - 56, height: 290), cornerRadius: 18)
+        card.position = CGPoint(x: size.width * 0.5, y: size.height * 0.52)
+        card.fillColor = SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 0.96)
+        card.strokeColor = victory ? GamePalette.solarGold : GamePalette.crimsonAlert
+        card.lineWidth = 2.5
+        container.addChild(card)
+
+        let header = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        header.text = victory ? "BASTION SECURED" : "PRISMA CORE SHATTERED"
+        header.fontSize = 22
+        header.fontColor = victory ? GamePalette.solarGold : GamePalette.crimsonAlert
+        header.position = CGPoint(x: 0, y: 85)
+        card.addChild(header)
+
+        let stars = coreHP >= 80 ? 3 : (coreHP >= 45 ? 2 : 1)
+        let starText = victory ? String(repeating: "★ ", count: stars) : "WAVE \(currentWave) / \(totalWaves)"
+        let sub = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        sub.text = starText
+        sub.fontSize = 24
+        sub.fontColor = GamePalette.cyanElectric
+        sub.position = CGPoint(x: 0, y: 40)
+        card.addChild(sub)
+
+        let statLine = SKLabelNode(fontNamed: "AvenirNext-Medium")
+        statLine.text = "SCORE: \(score)   •   SLAIN: \(defeatCount)   •   LVL \(playerLevel)"
+        statLine.fontSize = 13
+        statLine.fontColor = .white
+        statLine.position = CGPoint(x: 0, y: -15)
+        card.addChild(statLine)
+
+        let tapHint = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        tapHint.text = "TAP ANYWHERE TO RETURN TO MENU"
+        tapHint.fontSize = 13
+        tapHint.fontColor = GamePalette.cyanElectric
+        tapHint.position = CGPoint(x: 0, y: -88)
+        card.addChild(tapHint)
+
+        endSummaryOverlay = container
+        addChild(container)
     }
 
     private func spawnFloatingTag(_ text: String, at pos: CGPoint, color: SKColor) {
