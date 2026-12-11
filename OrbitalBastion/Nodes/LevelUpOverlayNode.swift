@@ -2,9 +2,11 @@ import SpriteKit
 
 struct DraftCardPresentation {
     let card: UpgradeCard
-    let actionTag: String       // Contoh: "INSTALL • NEW", "UPGRADE • T1 → T2", "PASSIVE • LVL 2"
+    let actionTag: String         // Contoh: "INSTALL • NEW", "UPGRADE • T1 → T2", "EVOLVE • T2 → T3"
     let actionColor: SKColor
-    let synergyHint: String?    // Contoh: "⚡ FUSION: T3 Laser + T3 Frost"
+    let effectDetail: String      // Rincian efek konkret saat ini/kenaikan tier
+    let synergyHint: String?      // Hint progress fusion (mis. "[1/2 READY]" atau "⚡ UNLOCKS FUSION NOW!")
+    let synergyColor: SKColor
 }
 
 final class LevelUpOverlayNode: SKNode {
@@ -37,8 +39,8 @@ final class LevelUpOverlayNode: SKNode {
         addChild(title)
 
         let subtitle = SKLabelNode(fontNamed: "AvenirNext-Medium")
-        subtitle.text = "Install new orbital hardware or evolve existing modules"
-        subtitle.fontSize = 12
+        subtitle.text = "Install new modules or evolve Tier 3 weapons for Fusion"
+        subtitle.fontSize = 11.5
         subtitle.fontColor = SKColor(white: 0.82, alpha: 1.0)
         subtitle.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.775)
         addChild(subtitle)
@@ -55,10 +57,10 @@ final class LevelUpOverlayNode: SKNode {
         cardNodes.forEach { $0.node.removeFromParent() }
         cardNodes.removeAll()
 
-        let cardWidth: CGFloat = sceneSize.width - 48.0
-        let cardHeight: CGFloat = 124.0
+        let cardWidth: CGFloat = sceneSize.width - 44.0
+        let cardHeight: CGFloat = 128.0
         let startY: CGFloat = sceneSize.height * 0.655
-        let spacing: CGFloat = 138.0
+        let spacing: CGFloat = 142.0
 
         for (index, item) in presentations.enumerated() {
             let card = item.card
@@ -71,22 +73,22 @@ final class LevelUpOverlayNode: SKNode {
             cardBox.glowWidth = card.rarity == .epic ? 3.5 : 0.0
             addChild(cardBox)
 
-            // Rarity Badge (Kiri Atas)
+            // Rarity & Category Badge (Kiri Atas)
             let badge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-            badge.text = "\(card.rarity.label) • \(card.category.rawValue.uppercased())"
+            badge.text = "\(card.rarity.rawValue.uppercased()) • \(card.category.rawValue.uppercased())"
             badge.fontSize = 9.5
             badge.fontColor = card.rarity.color
             badge.horizontalAlignmentMode = .left
-            badge.position = CGPoint(x: -cardWidth * 0.5 + 16, y: 36)
+            badge.position = CGPoint(x: -cardWidth * 0.5 + 16, y: 38)
             cardBox.addChild(badge)
 
-            // Action & Level Pill (Kanan Atas: INSTALL vs UPGRADE T1 -> T2)
-            let pillWidth: CGFloat = 134.0
+            // Action & Level Pill (Kanan Atas: INSTALL vs UPGRADE T1 -> T2 vs EVOLVE T2 -> T3)
+            let pillWidth: CGFloat = 142.0
             let pill = SKShapeNode(rectOf: CGSize(width: pillWidth, height: 20), cornerRadius: 6)
-            pill.position = CGPoint(x: cardWidth * 0.5 - pillWidth * 0.5 - 14, y: 39)
-            pill.fillColor = item.actionColor.withAlphaComponent(0.20)
+            pill.position = CGPoint(x: cardWidth * 0.5 - pillWidth * 0.5 - 14, y: 41)
+            pill.fillColor = item.actionColor.withAlphaComponent(0.22)
             pill.strokeColor = item.actionColor
-            pill.lineWidth = 1.1
+            pill.lineWidth = 1.2
             cardBox.addChild(pill)
 
             let pillLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
@@ -102,24 +104,24 @@ final class LevelUpOverlayNode: SKNode {
             nameLabel.fontSize = 17.5
             nameLabel.fontColor = .white
             nameLabel.horizontalAlignmentMode = .left
-            nameLabel.position = CGPoint(x: -cardWidth * 0.5 + 16, y: 9)
+            nameLabel.position = CGPoint(x: -cardWidth * 0.5 + 16, y: 11)
             cardBox.addChild(nameLabel)
 
-            // Deskripsi Efek
+            // Efek Upgrade Spesifik (Perubahan Angka/Mekanik)
             let descLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
-            descLabel.text = card.description
-            descLabel.fontSize = 12.0
-            descLabel.fontColor = SKColor(white: 0.88, alpha: 1.0)
+            descLabel.text = item.effectDetail
+            descLabel.fontSize = 11.5
+            descLabel.fontColor = SKColor(white: 0.92, alpha: 1.0)
             descLabel.horizontalAlignmentMode = .left
-            descLabel.position = CGPoint(x: -cardWidth * 0.5 + 16, y: -15)
+            descLabel.position = CGPoint(x: -cardWidth * 0.5 + 16, y: -13)
             cardBox.addChild(descLabel)
 
-            // Synergy Fusion Hint (Bawah Kartu)
+            // Synergy Fusion Progress / Hint (Bawah Kartu)
             if let hint = item.synergyHint {
                 let hintLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
                 hintLabel.text = hint
-                hintLabel.fontSize = 10.5
-                hintLabel.fontColor = GamePalette.solarGold
+                hintLabel.fontSize = 10.2
+                hintLabel.fontColor = item.synergyColor
                 hintLabel.horizontalAlignmentMode = .left
                 hintLabel.position = CGPoint(x: -cardWidth * 0.5 + 16, y: -39)
                 cardBox.addChild(hintLabel)

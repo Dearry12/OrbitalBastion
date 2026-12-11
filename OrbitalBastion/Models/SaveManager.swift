@@ -97,40 +97,36 @@ final class SaveManager {
     var bonusEXPMultiplier: Double { 1.0 + Double(metaLevel(for: .expCatalyst)) * 0.10 }
 
     @discardableResult
-        func recordStageClear(stageId: Int, remainingHPPercent: Int, score: Int, kills: Int) -> Int {
-            let stars = remainingHPPercent >= 80 ? 3 : (remainingHPPercent >= 45 ? 2 : 1)
-            let prevStars = bestStarsByStage[stageId] ?? 0
-            if stars > prevStars {
-                bestStarsByStage[stageId] = stars
-            }
-
-            if stageId >= highestUnlockedStage && stageId < StageCatalog.stages.count {
-                highestUnlockedStage = stageId + 1
-            }
-
-            totalKills += kills
-            if score > bestScore { bestScore = score }
-
-            // Rebalanced Shard Economy (Lebih menantang untuk Workshop progression)
-            let baseReward = 15 + (stageId * 8)
-            let starBonus = (stars > prevStars) ? (stars - prevStars) * 10 : 4
-            let killBonus = kills / 12
-            let earned = baseReward + starBonus + killBonus
-
-            prismaShards += earned
-            save()
-            return earned
+    func recordStageClear(stageId: Int, remainingHPPercent: Int, score: Int, kills: Int) -> Int {
+        let stars = remainingHPPercent >= 80 ? 3 : (remainingHPPercent >= 45 ? 2 : 1)
+        let prevStars = starsForStage(stageId)
+        if stars > prevStars {
+            defaults.set(stars, forKey: "ob_stage_stars_\(stageId)")
         }
 
-        @discardableResult
-        func recordRunStats(score: Int, kills: Int) -> Int {
-            totalKills += kills
-            if score > bestScore { bestScore = score }
-            let consolation = max(3, kills / 15)
-            prismaShards += consolation
-            save()
-            return consolation
+        if stageId >= unlockedStageCount && stageId < StageCatalog.stages.count {
+            defaults.set(stageId + 1, forKey: Keys.unlockedStage)
         }
+
+        recordRunStatsInternal(score: score, kills: kills)
+
+        // Rebalanced Shard Economy (Lebih seimbang untuk progres Workshop)
+        let baseReward = 15 + (stageId * 8)
+        let starBonus = (stars > prevStars) ? (stars - prevStars) * 10 : 4
+        let killBonus = kills / 12
+        let earned = baseReward + starBonus + killBonus
+
+        defaults.set(aetherShards + earned, forKey: Keys.aetherShards)
+        return earned
+    }
+
+    @discardableResult
+    func recordRunStats(score: Int, kills: Int) -> Int {
+        recordRunStatsInternal(score: score, kills: kills)
+        let consolation = max(3, kills / 15)
+        defaults.set(aetherShards + consolation, forKey: Keys.aetherShards)
+        return consolation
+    }
 
     private func recordRunStatsInternal(score: Int, kills: Int) {
         if score > bestScore {
