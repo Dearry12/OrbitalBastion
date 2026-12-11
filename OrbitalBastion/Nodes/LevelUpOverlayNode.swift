@@ -1,23 +1,29 @@
 import SpriteKit
 
 final class LevelUpOverlayNode: SKNode {
-    private let cards: [UpgradeCard]
+    private var cards: [UpgradeCard]
     private var cardContainers: [SKShapeNode] = []
-    var onSelectCard: ((UpgradeCard) -> Void)?
+    private var rerollButton: SKShapeNode?
+    private var rerollLabel: SKLabelNode?
+    private var remainingRerolls: Int
 
-    init(sceneSize: CGSize, level: Int, cards: [UpgradeCard]) {
+    var onSelectCard: ((UpgradeCard) -> Void)?
+    var onRequestReroll: (() -> [UpgradeCard])?
+
+    init(sceneSize: CGSize, level: Int, cards: [UpgradeCard], remainingRerolls: Int) {
         self.cards = cards
+        self.remainingRerolls = remainingRerolls
         super.init()
         self.zPosition = 200
 
         let backdrop = SKShapeNode(rectOf: sceneSize)
         backdrop.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.5)
-        backdrop.fillColor = SKColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.85)
+        backdrop.fillColor = SKColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.86)
         backdrop.strokeColor = .clear
         addChild(backdrop)
 
         let headerPill = SKShapeNode(rectOf: CGSize(width: 244, height: 34), cornerRadius: 17)
-        headerPill.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.77)
+        headerPill.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.78)
         headerPill.fillColor = GamePalette.solarGold.withAlphaComponent(0.15)
         headerPill.strokeColor = GamePalette.solarGold
         headerPill.lineWidth = 1.5
@@ -35,23 +41,48 @@ final class LevelUpOverlayNode: SKNode {
         subtitle.text = "Select 1 Tactical Module"
         subtitle.fontSize = 12
         subtitle.fontColor = SKColor.lightGray
-        subtitle.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.725)
+        subtitle.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.735)
         addChild(subtitle)
 
         buildCards(sceneSize: sceneSize)
+        buildRerollButton(sceneSize: sceneSize)
     }
 
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
+    private func buildRerollButton(sceneSize: CGSize) {
+        let btn = SKShapeNode(rectOf: CGSize(width: 210, height: 40), cornerRadius: 20)
+        btn.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.24)
+        btn.fillColor = remainingRerolls > 0 ? GamePalette.cyanElectric.withAlphaComponent(0.18) : GamePalette.ringMetal.withAlphaComponent(0.3)
+        btn.strokeColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+        btn.lineWidth = 1.5
+        addChild(btn)
+        rerollButton = btn
+
+        let lbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        lbl.text = remainingRerolls > 0 ? "↻ REROLL MODULES (\(remainingRerolls))" : "NO REROLLS LEFT"
+        lbl.fontSize = 11.5
+        lbl.fontColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+        lbl.verticalAlignmentMode = .center
+        lbl.position = btn.position
+        addChild(lbl)
+        rerollLabel = lbl
+    }
+
     private func buildCards(sceneSize: CGSize) {
+        for old in cardContainers {
+            old.removeFromParent()
+        }
+        cardContainers.removeAll()
+
         let cardWidth: CGFloat = min(116.0, (sceneSize.width - 36.0) / 3.0)
-        let cardHeight: CGFloat = 240.0
+        let cardHeight: CGFloat = 236.0
         let spacing: CGFloat = 9.0
         let totalWidth = CGFloat(cards.count) * cardWidth + CGFloat(max(0, cards.count - 1)) * spacing
         let startX = (sceneSize.width - totalWidth) * 0.5 + cardWidth * 0.5
-        let centerY = sceneSize.height * 0.48
+        let centerY = sceneSize.height * 0.50
 
         for (index, card) in cards.enumerated() {
             let cardBox = SKShapeNode(rectOf: CGSize(width: cardWidth, height: cardHeight), cornerRadius: 16)
@@ -60,9 +91,8 @@ final class LevelUpOverlayNode: SKNode {
             cardBox.fillColor = GamePalette.cardSurface
             cardBox.strokeColor = card.accentColor
             cardBox.lineWidth = 2.2
-            cardBox.glowWidth = 2.0
+            cardBox.glowWidth = 2.5
 
-            // Category Header Strip
             let strip = SKShapeNode(rectOf: CGSize(width: cardWidth - 8, height: 25), cornerRadius: 10)
             strip.position = CGPoint(x: 0, y: cardHeight * 0.5 - 17)
             strip.fillColor = card.accentColor.withAlphaComponent(0.22)
@@ -77,7 +107,6 @@ final class LevelUpOverlayNode: SKNode {
             badge.position = strip.position
             cardBox.addChild(badge)
 
-            // Artwork Showcase Frame
             let artFrame = SKShapeNode(rectOf: CGSize(width: cardWidth - 20, height: 68), cornerRadius: 12)
             artFrame.position = CGPoint(x: 0, y: 42)
             artFrame.fillColor = SKColor.black.withAlphaComponent(0.45)
@@ -85,12 +114,10 @@ final class LevelUpOverlayNode: SKNode {
             artFrame.lineWidth = 1.0
             cardBox.addChild(artFrame)
 
-            // Unique Artwork per Card ID (Uses existing & optional custom sprites + bespoke vector art)
             let artNode = makeCardArtwork(for: card)
             artNode.position = artFrame.position
             cardBox.addChild(artNode)
 
-            // Title
             let titleLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
             titleLabel.text = card.title
             titleLabel.fontSize = 12
@@ -101,7 +128,6 @@ final class LevelUpOverlayNode: SKNode {
             titleLabel.position = CGPoint(x: 0, y: -16)
             cardBox.addChild(titleLabel)
 
-            // Description
             let descLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
             descLabel.text = card.subtitle
             descLabel.fontSize = 9.8
@@ -112,7 +138,6 @@ final class LevelUpOverlayNode: SKNode {
             descLabel.position = CGPoint(x: 0, y: -40)
             cardBox.addChild(descLabel)
 
-            // Equip Footer
             let tapTag = SKLabelNode(fontNamed: "AvenirNext-Bold")
             tapTag.text = "EQUIP"
             tapTag.fontSize = 9.5
@@ -123,28 +148,35 @@ final class LevelUpOverlayNode: SKNode {
             addChild(cardBox)
             cardContainers.append(cardBox)
 
-            cardBox.setScale(0.84)
+            // Smooth spring-bounce entry animation
+            cardBox.setScale(0.75)
             cardBox.alpha = 0.0
-            let delay = SKAction.wait(forDuration: Double(index) * 0.05)
-            let appear = SKAction.group([
-                SKAction.scale(to: 1.0, duration: 0.16),
-                SKAction.fadeIn(withDuration: 0.16)
+            cardBox.position.y -= 22.0
+            let delay = SKAction.wait(forDuration: Double(index) * 0.055)
+            let overshoot = SKAction.group([
+                SKAction.scale(to: 1.04, duration: 0.16),
+                SKAction.fadeIn(withDuration: 0.14),
+                SKAction.moveBy(x: 0, y: 25.0, duration: 0.16)
             ])
-            cardBox.run(SKAction.sequence([delay, appear]))
+            overshoot.timingMode = .easeOut
+            let settle = SKAction.group([
+                SKAction.scale(to: 1.0, duration: 0.09),
+                SKAction.moveBy(x: 0, y: -3.0, duration: 0.09)
+            ])
+            settle.timingMode = .easeInEaseOut
+            cardBox.run(SKAction.sequence([delay, overshoot, settle]))
         }
     }
 
     private func makeCardArtwork(for card: UpgradeCard) -> SKNode {
         let container = SKNode()
 
-        // Ambient glow behind art
         let glow = SKShapeNode(circleOfRadius: 24)
         glow.fillColor = card.accentColor.withAlphaComponent(0.18)
         glow.strokeColor = .clear
         container.addChild(glow)
 
         switch card.id {
-        // 1. WEAPON UNLOCKS — Menggunakan aset turret & shield asli kamu!
         case "mount_gatling":
             if let sprite = SpriteFactory.makeSprite(.turretGatling, targetSize: CGSize(width: 48, height: 48)) {
                 sprite.zRotation = .pi / 4
@@ -176,7 +208,6 @@ final class LevelUpOverlayNode: SKNode {
                 addVectorFallback(to: container, color: GamePalette.cyanElectric, symbol: ")")
             }
 
-        // 2. TURRET UPGRADES — Menggunakan aset baru jika ada, atau vektor mekanikal khusus
         case "turret_overclock":
             if let sprite = SpriteFactory.makeSprite(.iconOverclock, targetSize: CGSize(width: 52, height: 52)) {
                 container.addChild(sprite)
@@ -224,7 +255,6 @@ final class LevelUpOverlayNode: SKNode {
                 container.addChild(arc)
             }
 
-        // 3. KEEPER ATTRIBUTES — Menggunakan sprite Keeper asli + modifikasi efek peluru!
         case "keeper_triple":
             if let sprite = SpriteFactory.makeSprite(.keeper, targetSize: CGSize(width: 38, height: 38)) {
                 sprite.position = CGPoint(x: 0, y: -6)
@@ -269,7 +299,6 @@ final class LevelUpOverlayNode: SKNode {
             line.glowWidth = 2.0
             container.addChild(line)
 
-        // 4. PASSIVE SKILLS — Menggunakan aset baru jika ada, atau vektor animasi
         case "orbit_blades":
             if let sprite = SpriteFactory.makeSprite(.iconOrbitBlades, targetSize: CGSize(width: 52, height: 52)) {
                 container.addChild(sprite)
@@ -341,10 +370,31 @@ final class LevelUpOverlayNode: SKNode {
     }
 
     func handleTap(at location: CGPoint) -> Bool {
+        if let rerollBtn = rerollButton, rerollBtn.contains(location), remainingRerolls > 0 {
+            if let newCards = onRequestReroll?(), !newCards.isEmpty {
+                remainingRerolls -= 1
+                self.cards = newCards
+                rerollBtn.fillColor = remainingRerolls > 0 ? GamePalette.cyanElectric.withAlphaComponent(0.18) : GamePalette.ringMetal.withAlphaComponent(0.3)
+                rerollBtn.strokeColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+                rerollLabel?.text = remainingRerolls > 0 ? "↻ REROLL MODULES (\(remainingRerolls))" : "NO REROLLS LEFT"
+                rerollLabel?.fontColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+                if let scene = self.scene {
+                    buildCards(sceneSize: scene.size)
+                }
+                return true
+            }
+        }
+
         for (index, box) in cardContainers.enumerated() {
             if box.contains(location) {
                 let selected = cards[index]
-                onSelectCard?(selected)
+                let pop = SKAction.sequence([
+                    SKAction.scale(to: 1.12, duration: 0.08),
+                    SKAction.run { [weak self] in
+                        self?.onSelectCard?(selected)
+                    }
+                ])
+                box.run(pop)
                 return true
             }
         }

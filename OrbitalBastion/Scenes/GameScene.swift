@@ -41,6 +41,7 @@ final class GameScene: SKScene {
     private var pauseOverlay: PauseOverlayNode?
     private var endSummaryOverlay: SKNode?
     private var pendingLevelUps: Int = 0
+    private var rerollsRemaining: Int = 2
     private var isPausedByModal: Bool {
         levelUpOverlay != nil || pauseOverlay != nil || endSummaryOverlay != nil
     }
@@ -494,26 +495,36 @@ final class GameScene: SKScene {
     }
 
     private func presentNextLevelUpDraft() {
-        guard levelUpOverlay == nil, pendingLevelUps > 0 else { return }
-        pendingLevelUps -= 1
-        isDraggingRing = false
-        SoundEngine.shared.play(.levelUp)
+         guard levelUpOverlay == nil, pendingLevelUps > 0 else { return }
+         pendingLevelUps -= 1
+         isDraggingRing = false
+         SoundEngine.shared.play(.levelUp)
 
-        let pool = buildEligibleCardPool()
-        let choices = Array(pool.shuffled().prefix(3))
-        let overlay = LevelUpOverlayNode(sceneSize: size, level: playerLevel, cards: choices)
-        overlay.onSelectCard = { [weak self] chosen in
-            self?.applyUpgradeCard(chosen)
-            self?.levelUpOverlay?.removeFromParent()
-            self?.levelUpOverlay = nil
-            self?.lastFrameTime = 0
-            if (self?.pendingLevelUps ?? 0) > 0 {
-                self?.presentNextLevelUpDraft()
-            }
-        }
-        levelUpOverlay = overlay
-        addChild(overlay)
-    }
+         let pool = buildEligibleCardPool()
+         let choices = Array(pool.shuffled().prefix(3))
+         let overlay = LevelUpOverlayNode(
+             sceneSize: size,
+             level: playerLevel,
+             cards: choices,
+             remainingRerolls: rerollsRemaining
+         )
+         overlay.onRequestReroll = { [weak self] in
+             guard let self = self, self.rerollsRemaining > 0 else { return [] }
+             self.rerollsRemaining -= 1
+             return Array(self.buildEligibleCardPool().shuffled().prefix(3))
+         }
+         overlay.onSelectCard = { [weak self] chosen in
+             self?.applyUpgradeCard(chosen)
+             self?.levelUpOverlay?.removeFromParent()
+             self?.levelUpOverlay = nil
+             self?.lastFrameTime = 0
+             if (self?.pendingLevelUps ?? 0) > 0 {
+                 self?.presentNextLevelUpDraft()
+             }
+         }
+         levelUpOverlay = overlay
+         addChild(overlay)
+     }
 
     private func applyUpgradeCard(_ card: UpgradeCard) {
         if let idx = acquiredUpgrades.firstIndex(where: { $0.card.id == card.id }) {
@@ -1143,25 +1154,40 @@ final class GameScene: SKScene {
     }
 
     private func spawnImpactSparks(at pos: CGPoint, color: SKColor, count: Int) {
-        for _ in 0..<count {
-            let spark = SKShapeNode(circleOfRadius: CGFloat.random(in: 2.0...3.8))
-            spark.position = pos
-            spark.fillColor = color
-            spark.strokeColor = .white
-            spark.lineWidth = 0.8
-            spark.zPosition = 28
-            worldLayer.addChild(spark)
+         if count >= 8 {
+             let shockwave = SKShapeNode(circleOfRadius: 8.0)
+             shockwave.position = pos
+             shockwave.strokeColor = color
+             shockwave.lineWidth = 2.5
+             shockwave.fillColor = color.withAlphaComponent(0.15)
+             shockwave.zPosition = 27
+             worldLayer.addChild(shockwave)
 
-            let angle = CGFloat.random(in: 0..<(2 * .pi))
-            let dist = CGFloat.random(in: 18.0...48.0)
-            let move = SKAction.moveBy(x: cos(angle) * dist, y: sin(angle) * dist, duration: 0.24)
-            move.timingMode = .easeOut
-            spark.run(SKAction.sequence([
-                SKAction.group([move, SKAction.fadeOut(withDuration: 0.24), SKAction.scale(to: 0.1, duration: 0.24)]),
-                SKAction.removeFromParent()
-            ]))
-        }
-    }
+             let expand = SKAction.scale(to: count >= 20 ? 5.5 : 3.2, duration: 0.28)
+             expand.timingMode = .easeOut
+             let fade = SKAction.fadeOut(withDuration: 0.28)
+             shockwave.run(SKAction.sequence([SKAction.group([expand, fade]), SKAction.removeFromParent()]))
+         }
+
+         for _ in 0..<count {
+             let spark = SKShapeNode(circleOfRadius: CGFloat.random(in: 2.0...4.0))
+             spark.position = pos
+             spark.fillColor = color
+             spark.strokeColor = .white
+             spark.lineWidth = 0.8
+             spark.zPosition = 28
+             worldLayer.addChild(spark)
+
+             let angle = CGFloat.random(in: 0..<(2 * .pi))
+             let dist = CGFloat.random(in: 20.0...54.0)
+             let move = SKAction.moveBy(x: cos(angle) * dist, y: sin(angle) * dist, duration: 0.26)
+             move.timingMode = .easeOut
+             spark.run(SKAction.sequence([
+                 SKAction.group([move, SKAction.fadeOut(withDuration: 0.26), SKAction.scale(to: 0.1, duration: 0.26)]),
+                 SKAction.removeFromParent()
+             ]))
+         }
+     }
 
     private func showStageSummary(victory: Bool) {
         isGameOver = true
