@@ -1,6 +1,13 @@
 import SpriteKit
 import UIKit
 
+private struct OverdriveDropOrb {
+    let node: SKNode
+    let chargeAmount: CGFloat
+    let isMajor: Bool
+    var lifeTimer: TimeInterval
+}
+
 final class GameScene: SKScene {
     var selectedStage: StageInfo = StageCatalog.stages[0]
 
@@ -13,6 +20,7 @@ final class GameScene: SKScene {
 
     private var enemies: [EnemyNode] = []
     private var projectiles: [ProjectileNode] = []
+    private var overdriveOrbs: [OverdriveDropOrb] = []
     private var supplyDroneNode: SKNode?
     private var supplyDroneHP: CGFloat = 0
     private var supplyDroneVelocity: CGVector = .zero
@@ -32,8 +40,8 @@ final class GameScene: SKScene {
     private var playerLevel: Int = 1
     private var currentEXP: Int = 0
     private var expToNextLevel: Int = 50
-    private var pulseCharge: CGFloat = 100.0
-    private var pulseRechargeRate: CGFloat = 11.0
+    private var pulseCharge: CGFloat = 0.0
+    private var overdriveGainMultiplier: CGFloat = 1.0
     private var score: Int = 0
     private var defeatCount: Int = 0
     private var isGameOver: Bool = false
@@ -279,9 +287,8 @@ final class GameScene: SKScene {
         pulseButton.name = "pulse_button"
         pulseButton.position = CGPoint(x: size.width * 0.5, y: bottomY)
         pulseButton.fillColor = GamePalette.cardSurface
-        pulseButton.strokeColor = GamePalette.cyanElectric
+        pulseButton.strokeColor = GamePalette.ringMetal
         pulseButton.lineWidth = 1.8
-        pulseButton.glowWidth = 2.5
         pulseButton.zPosition = 50
         addChild(pulseButton)
 
@@ -292,22 +299,36 @@ final class GameScene: SKScene {
         pulseFillBar = SKShapeNode(rect: fillRect, cornerRadius: innerHeight * 0.5)
         pulseFillBar.name = "pulse_button"
         pulseFillBar.position = CGPoint(x: (size.width * 0.5) - innerWidth * 0.5, y: bottomY)
-        pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.32)
+        pulseFillBar.fillColor = GamePalette.solarGold.withAlphaComponent(0.28)
         pulseFillBar.strokeColor = .clear
-        pulseFillBar.xScale = 1.0
+        pulseFillBar.xScale = 0.02
         pulseFillBar.zPosition = 51
         addChild(pulseFillBar)
 
         // Label Status & Persentase Kapasitas
         pulseLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         pulseLabel.name = "pulse_button"
-        pulseLabel.text = "⚡ OVERDRIVE PULSE (100%)"
-        pulseLabel.fontSize = 11.8
-        pulseLabel.fontColor = .white
+        pulseLabel.text = "SLAY FOES TO CHARGE • 0%"
+        pulseLabel.fontSize = 11.5
+        pulseLabel.fontColor = SKColor(white: 0.85, alpha: 1.0)
         pulseLabel.verticalAlignmentMode = .center
         pulseLabel.position = pulseButton.position
         pulseLabel.zPosition = 52
         addChild(pulseLabel)
+    }
+
+    private func addOverdriveCharge(_ rawAmount: CGFloat) {
+        guard rawAmount > 0 else { return }
+        let boosted = rawAmount * overdriveGainMultiplier
+        let wasFull = pulseCharge >= 100.0
+        pulseCharge = min(100.0, pulseCharge + boosted)
+        updateOverdriveBarUI()
+
+        if !wasFull && pulseCharge >= 100.0 {
+            SoundEngine.shared.play(.levelUp)
+            lightHaptic.impactOccurred()
+            spawnFloatingTag("⚡ OVERDRIVE READY!", at: CGPoint(x: size.width * 0.5, y: 132.0), color: GamePalette.cyanElectric)
+        }
     }
 
     private func updateOverdriveBarUI() {
@@ -318,16 +339,107 @@ final class GameScene: SKScene {
         if pulseCharge >= 100.0 {
             pulseButton.strokeColor = GamePalette.cyanElectric
             pulseButton.glowWidth = 2.5
-            pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.34)
+            pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.36)
             pulseLabel.text = "⚡ OVERDRIVE PULSE (100%)"
             pulseLabel.fontColor = .white
         } else {
             pulseButton.strokeColor = GamePalette.ringMetal
             pulseButton.glowWidth = 0.0
-            pulseFillBar.fillColor = GamePalette.solarGold.withAlphaComponent(0.28)
-            pulseLabel.text = "CHARGING PULSE... \(pct)%"
+            pulseFillBar.fillColor = GamePalette.solarGold.withAlphaComponent(0.30)
+            pulseLabel.text = "OVERDRIVE CHARGE • \(pct)%"
             pulseLabel.fontColor = SKColor(white: 0.85, alpha: 1.0)
         }
+    }
+
+    // MARK: - Random Overdrive Energy Orb Drops (Kecil vs Besar)
+    private func trySpawnOverdriveEnergyOrb(at pos: CGPoint, enemyType: EnemyType) {
+        let roll = Int.random(in: 1...100)
+        // Boss pasti menjatuhkan Major Core Orb; musuh biasa 14% Major Orb, 44% Minor Orb
+        let isMajor: Bool
+        if enemyType == .boss {
+            isMajor = true
+        } else if roll <= 14 {
+            isMajor = true
+        } else if roll <= 58 {
+            isMajor = false
+        } else {
+            return
+        }
+
+        let chargeAmount: CGFloat = isMajor ? CGFloat.random(in: 24.0...35.0) : CGFloat.random(in: 6.0...10.0)
+        let orbColor: SKColor = isMajor ? GamePalette.solarGold : GamePalette.cyanElectric
+        let radius: CGFloat = isMajor ? 11.0 : 7.5
+
+        let orbContainer = SKNode()
+        orbContainer.position = pos
+        orbContainer.zPosition = 24
+
+        let halo = SKShapeNode(circleOfRadius: radius + 4.5)
+        halo.fillColor = orbColor.withAlphaComponent(0.24)
+        halo.strokeColor = orbColor
+        halo.lineWidth = isMajor ? 1.8 : 1.2
+        halo.glowWidth = isMajor ? 3.5 : 1.5
+        halo.run(SKAction.repeatForever(SKAction.sequence([
+            SKAction.scale(to: 1.25, duration: 0.35),
+            SKAction.scale(to: 0.88, duration: 0.35)
+        ])))
+        orbContainer.addChild(halo)
+
+        let coreDot = SKShapeNode(circleOfRadius: radius * 0.55)
+        coreDot.fillColor = .white
+        coreDot.strokeColor = .clear
+        orbContainer.addChild(coreDot)
+
+        worldLayer.addChild(orbContainer)
+        overdriveOrbs.append(OverdriveDropOrb(
+            node: orbContainer,
+            chargeAmount: chargeAmount,
+            isMajor: isMajor,
+            lifeTimer: 9.0
+        ))
+    }
+
+    private func updateOverdriveOrbs(dt: TimeInterval) {
+        guard !overdriveOrbs.isEmpty else { return }
+
+        for i in stride(from: overdriveOrbs.count - 1, through: 0, by: -1) {
+            overdriveOrbs[i].lifeTimer -= dt
+            let orbNode = overdriveOrbs[i].node
+            let dx = arenaCenter.x - orbNode.position.x
+            let dy = arenaCenter.y - orbNode.position.y
+            let dist = hypot(dx, dy)
+
+            // Tarikan magnetik lembut menuju Core saat mendekati cincin
+            let pullSpeed: CGFloat = dist < 210.0 ? 155.0 : 62.0
+            if dist > 1.0 {
+                orbNode.position.x += (dx / dist) * pullSpeed * CGFloat(dt)
+                orbNode.position.y += (dy / dist) * pullSpeed * CGFloat(dt)
+            }
+
+            // Terserap otomatis saat menyentuh cincin orbital atau di-tap pemain
+            if dist <= orbitalRing.ringRadius + 14.0 {
+                collectOverdriveOrb(atIndex: i)
+            } else if overdriveOrbs[i].lifeTimer <= 0 {
+                orbNode.removeFromParent()
+                overdriveOrbs.remove(at: i)
+            }
+        }
+    }
+
+    private func collectOverdriveOrb(atIndex idx: Int) {
+        let orb = overdriveOrbs[idx]
+        let worldPos = orb.node.position
+        orb.node.removeFromParent()
+        overdriveOrbs.remove(at: idx)
+
+        let gainedPct = Int(orb.chargeAmount * overdriveGainMultiplier)
+        addOverdriveCharge(orb.chargeAmount)
+        lightHaptic.impactOccurred()
+
+        let tagColor = orb.isMajor ? GamePalette.solarGold : GamePalette.cyanElectric
+        let label = orb.isMajor ? "⚡ SURGE CORE +\(gainedPct)%!" : "+\(gainedPct)% OVERDRIVE"
+        spawnImpactSparks(at: worldPos, color: tagColor, count: orb.isMajor ? 10 : 5)
+        spawnFloatingTag(label, at: convert(worldPos, from: worldLayer), color: tagColor)
     }
 
     // MARK: - 15-Wave Setup & Boss Milestones (Wave 5, 10, 15)
@@ -499,13 +611,12 @@ final class GameScene: SKScene {
 
         coreHP = min(maxCoreHP, coreHP + 25)
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
-        pulseCharge = min(100.0, pulseCharge + 35.0)
-        updateOverdriveBarUI()
+        addOverdriveCharge(20.0)
         score += 120
 
         SoundEngine.shared.play(.levelUp)
         spawnImpactSparks(at: pos, color: GamePalette.solarGold, count: 16)
-        spawnFloatingTag("+25 HP & +55 EXP!", at: convert(pos, from: worldLayer), color: GamePalette.emeraldPassive)
+        spawnFloatingTag("+25 HP  •  +55 EXP  •  +20% OVERDRIVE!", at: convert(pos, from: worldLayer), color: GamePalette.emeraldPassive)
         gainEXP(55)
     }
 
@@ -550,6 +661,14 @@ final class GameScene: SKScene {
         if let chest = bossRelicChestNode,
            hypot(chest.position.x - worldLocation.x, chest.position.y - worldLocation.y) <= 48.0 {
             collectBossRelicChest()
+            return
+        }
+
+        // Tap langsung pada Energy Orb untuk mengambilnya seketika
+        if let orbIndex = overdriveOrbs.firstIndex(where: {
+            hypot($0.node.position.x - worldLocation.x, $0.node.position.y - worldLocation.y) <= 38.0
+        }) {
+            collectOverdriveOrb(atIndex: orbIndex)
             return
         }
 
@@ -659,7 +778,7 @@ final class GameScene: SKScene {
         addChild(pause)
     }
 
-    // MARK: - Active Abilities
+    // MARK: - Active Abilities & Tier 3 Weapon Synergies
     private func triggerOverdrivePulse() {
         pulseCharge = 0.0
         updateOverdriveBarUI()
@@ -687,6 +806,31 @@ final class GameScene: SKScene {
                 _ = enemy.takeDamage(38, allowShatter: true)
             }
         }
+    }
+
+    private func triggerBastionCounterVolley(fromWorldAngle angle: CGFloat) {
+        let origin = CGPoint(
+            x: arenaCenter.x + cos(angle) * (orbitalRing.ringRadius + 14.0),
+            y: arenaCenter.y + sin(angle) * (orbitalRing.ringRadius + 14.0)
+        )
+        let speed: CGFloat = 640.0
+        for s in 0..<5 {
+            let offset = (CGFloat(s) - 2.0) * 0.11
+            let shotAngle = angle + offset
+            let proj = ProjectileNode(
+                position: origin,
+                velocity: CGVector(dx: cos(shotAngle) * speed, dy: sin(shotAngle) * speed),
+                damage: 24.0 * orbitalRing.turretDamageMultiplier,
+                fromPlayer: true,
+                color: GamePalette.solarGold,
+                radius: 4.5,
+                pierceCount: 1
+            )
+            proj.zPosition = 20
+            projectiles.append(proj)
+            worldLayer.addChild(proj)
+        }
+        spawnFloatingTag("BASTION COUNTER!", at: convert(origin, from: worldLayer), color: GamePalette.solarGold)
     }
 
     private func triggerFrostNovaRing() {
@@ -788,6 +932,9 @@ final class GameScene: SKScene {
     }
 
     private func applyUpgradeCard(_ card: UpgradeCard) {
+        let hadPrismatic = orbitalRing.hasPrismaticBeamSynergy
+        let hadBastion = orbitalRing.hasBastionCounterSynergy
+
         if let idx = acquiredUpgrades.firstIndex(where: { $0.card.id == card.id }) {
             acquiredUpgrades[idx].count += 1
         } else {
@@ -813,10 +960,17 @@ final class GameScene: SKScene {
             vampiricHealPerLevel += 8
             coreHP = min(maxCoreHP, coreHP + 30)
             hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
-        case "overdrive_amp":    pulseRechargeRate *= 1.45
+        case "overdrive_amp":    overdriveGainMultiplier += 0.45
         default: break
         }
-        spawnFloatingTag(card.title, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 70), color: card.rarity.color)
+
+        if !hadPrismatic && orbitalRing.hasPrismaticBeamSynergy {
+            spawnFloatingTag("★ FUSION: PRISMATIC SHATTER BEAM!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 100), color: GamePalette.frostIce)
+        } else if !hadBastion && orbitalRing.hasBastionCounterSynergy {
+            spawnFloatingTag("★ FUSION: BASTION COUNTER-FIRE!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 100), color: GamePalette.solarGold)
+        } else {
+            spawnFloatingTag(card.title, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 70), color: card.rarity.color)
+        }
     }
 
     // MARK: - Main Update Loop
@@ -848,16 +1002,12 @@ final class GameScene: SKScene {
         }
 
         orbitalRing.updateOrbitBlades(dt: dt)
+        updateOverdriveOrbs(dt: dt)
 
         radarPulseTimer += dt
         if radarPulseTimer >= 2.8 {
             radarPulseTimer = 0.0
             spawnAmbientRadarPulse()
-        }
-
-        if pulseCharge < 100.0 {
-            pulseCharge = min(100.0, pulseCharge + pulseRechargeRate * CGFloat(dt))
-            updateOverdriveBarUI()
         }
 
         updateWaveSpawner(dt: dt)
@@ -972,6 +1122,8 @@ final class GameScene: SKScene {
     }
 
     private func updateRingTurretsCombat(dt: TimeInterval) {
+        let prismaticSynergy = orbitalRing.hasPrismaticBeamSynergy
+
         for i in orbitalRing.sockets.indices {
             guard let type = orbitalRing.sockets[i].attachment, type != .deflectorShield else { continue }
             guard orbitalRing.tickSocketCooldown(at: i, dt: dt) else { continue }
@@ -1013,7 +1165,12 @@ final class GameScene: SKScene {
                 triggerScreenShake(intensity: 2.5, duration: 0.12)
                 for s in 0..<shotCount {
                     let offset = (CGFloat(s) - CGFloat(shotCount - 1) * 0.5) * 0.12
-                    firePiercingLaserBeam(from: muzzlePos, angle: baseAngle + offset, damage: 58 * tierMultiplier)
+                    firePiercingLaserBeam(
+                        from: muzzlePos,
+                        angle: baseAngle + offset,
+                        damage: 58 * tierMultiplier,
+                        applyPrismaticChill: prismaticSynergy && isEvolvedTier3
+                    )
                 }
 
             case .cyanFrost:
@@ -1062,7 +1219,7 @@ final class GameScene: SKScene {
         }
     }
 
-    private func firePiercingLaserBeam(from origin: CGPoint, angle: CGFloat, damage: CGFloat) {
+    private func firePiercingLaserBeam(from origin: CGPoint, angle: CGFloat, damage: CGFloat, applyPrismaticChill: Bool = false) {
         let range: CGFloat = 370.0
         let endPoint = CGPoint(x: origin.x + cos(angle) * range, y: origin.y + sin(angle) * range)
 
@@ -1071,15 +1228,15 @@ final class GameScene: SKScene {
         path.addLine(to: endPoint)
 
         let beam = SKShapeNode(path: path)
-        beam.strokeColor = GamePalette.solarGold
-        beam.lineWidth = 6.0
+        beam.strokeColor = applyPrismaticChill ? GamePalette.frostIce : GamePalette.solarGold
+        beam.lineWidth = applyPrismaticChill ? 7.5 : 6.0
         beam.glowWidth = 6.0
         beam.zPosition = 25
         worldLayer.addChild(beam)
 
         let coreBeam = SKShapeNode(path: path)
         coreBeam.strokeColor = .white
-        coreBeam.lineWidth = 2.0
+        coreBeam.lineWidth = 2.2
         coreBeam.zPosition = 26
         worldLayer.addChild(coreBeam)
 
@@ -1125,8 +1282,11 @@ final class GameScene: SKScene {
             if along >= 0 && along <= range {
                 let perp = abs(toEnemyX * (-dirY) + toEnemyY * dirX)
                 if perp <= enemy.collisionRadius + 10.0 {
+                    if applyPrismaticChill {
+                        enemy.applyChill(duration: 2.2)
+                    }
                     let result = enemy.takeDamage(damage, allowShatter: true)
-                    spawnImpactSparks(at: enemy.position, color: GamePalette.solarGold, count: 5)
+                    spawnImpactSparks(at: enemy.position, color: applyPrismaticChill ? GamePalette.frostIce : GamePalette.solarGold, count: 5)
                     if result.shattered {
                         SoundEngine.shared.play(.shatterCrit)
                         spawnFloatingTag("SHATTER CRIT!", at: convert(enemy.position, from: worldLayer), color: GamePalette.solarGold)
@@ -1232,15 +1392,18 @@ final class GameScene: SKScene {
                             y: arenaCenter.y + sin(incomingAngle) * 450
                         )
                         proj.deflectToward(targetPos)
-                        pulseCharge = min(100.0, pulseCharge + 22.0)
-                        updateOverdriveBarUI()
+                        addOverdriveCharge(10.0)
                         score += 30
                         orbitalRing.triggerShieldImpactFlash()
                         spawnImpactSparks(at: proj.position, color: GamePalette.cyanElectric, count: 8)
                         triggerScreenShake(intensity: 3.5, duration: 0.14)
                         SoundEngine.shared.play(.shieldParry)
                         lightHaptic.impactOccurred()
-                        spawnFloatingTag("PARRY!", at: convert(proj.position, from: worldLayer), color: GamePalette.cyanElectric)
+                        spawnFloatingTag("PARRY! +10%", at: convert(proj.position, from: worldLayer), color: GamePalette.cyanElectric)
+
+                        if orbitalRing.hasBastionCounterSynergy {
+                            triggerBastionCounterVolley(fromWorldAngle: incomingAngle)
+                        }
                     }
                 } else if distFromCenter <= 34.0 {
                     applyCoreDamage(Int(proj.damage))
@@ -1357,12 +1520,27 @@ final class GameScene: SKScene {
             if enemy.parent != nil {
                 let burstColor: SKColor
                 let burstCount: Int
+                let killOverdriveGain: CGFloat
+
                 switch enemy.type {
-                case .swarmer: burstColor = GamePalette.voidPurple; burstCount = 8
-                case .golem:   burstColor = GamePalette.crimsonAlert; burstCount = 14
-                case .sniper:  burstColor = GamePalette.cyanElectric; burstCount = 10
-                case .boss:    burstColor = GamePalette.solarGold; burstCount = 26
+                case .swarmer:
+                    burstColor = GamePalette.voidPurple
+                    burstCount = 8
+                    killOverdriveGain = 2.5
+                case .golem:
+                    burstColor = GamePalette.crimsonAlert
+                    burstCount = 14
+                    killOverdriveGain = 8.5
+                case .sniper:
+                    burstColor = GamePalette.cyanElectric
+                    burstCount = 10
+                    killOverdriveGain = 5.0
+                case .boss:
+                    burstColor = GamePalette.solarGold
+                    burstCount = 26
+                    killOverdriveGain = 25.0
                 }
+
                 spawnImpactSparks(at: enemy.position, color: burstColor, count: burstCount)
                 if enemy.type == .boss || enemy.type == .golem {
                     triggerScreenShake(intensity: enemy.type == .boss ? 10.0 : 4.0, duration: 0.25)
@@ -1371,6 +1549,10 @@ final class GameScene: SKScene {
                 if enemy.type == .boss {
                     spawnBossRelicChest(at: enemy.position)
                 }
+
+                // Tambah Overdrive dari eliminasi + peluang drop Energy Orb (kecil/besar)
+                addOverdriveCharge(killOverdriveGain)
+                trySpawnOverdriveEnergyOrb(at: enemy.position, enemyType: enemy.type)
 
                 defeatCount += 1
                 waveDefeatedEnemies += 1

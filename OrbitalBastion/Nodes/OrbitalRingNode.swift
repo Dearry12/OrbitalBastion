@@ -24,6 +24,42 @@ final class OrbitalRingNode: SKNode {
     var turretDamageMultiplier: CGFloat = 1.0
     var turretExtraProjectiles: Int = 0
     private var shieldArcHalfWidth: CGFloat = 0.34
+    
+    /// Sinergi 1: Solar Laser Tier 3 bersebelahan dengan Frost Cone Tier 3
+        var hasPrismaticBeamSynergy: Bool {
+            let count = sockets.count
+            guard count >= 2 else { return false }
+            for i in 0..<count {
+                let next = (i + 1) % count
+                let a = sockets[i]
+                let b = sockets[next]
+                if a.tier >= 3 && b.tier >= 3 {
+                    if (a.attachment == .goldenLaser && b.attachment == .cyanFrost) ||
+                       (a.attachment == .cyanFrost && b.attachment == .goldenLaser) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        /// Sinergi 2: Aegis Shield Tier 3 bersebelahan dengan Rapid Gatling Tier 3
+        var hasBastionCounterSynergy: Bool {
+            let count = sockets.count
+            guard count >= 2 else { return false }
+            for i in 0..<count {
+                let next = (i + 1) % count
+                let a = sockets[i]
+                let b = sockets[next]
+                if a.tier >= 3 && b.tier >= 3 {
+                    if (a.attachment == .deflectorShield && b.attachment == .rapidGatling) ||
+                       (a.attachment == .rapidGatling && b.attachment == .deflectorShield) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
 
     // Crimson Orbit Sawblades (Independent World-Space Orbit)
     var hasOrbitBlades: Bool = false

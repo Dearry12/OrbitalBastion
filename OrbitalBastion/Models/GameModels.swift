@@ -132,7 +132,7 @@ enum UpgradeCatalog {
 
         // Core Passives
         UpgradeCard(id: "vampiric_core", title: "Vampiric Matrix", description: "+30 Max HP & heal +8 HP on every level-up", category: .passive, rarity: .common),
-        UpgradeCard(id: "overdrive_amp", title: "Pulse Capacitor", description: "+45% faster Overdrive Pulse recharge", category: .passive, rarity: .rare),
+        UpgradeCard(id: "overdrive_amp", title: "Pulse Capacitor", description: "+45% Overdrive energy gained from kills, orbs & parries", category: .passive, rarity: .rare),
         UpgradeCard(id: "orbit_blades", title: "Crimson Sawblades", description: "2 orbiting blades shred foes & enemy orbs", category: .passive, rarity: .epic),
         UpgradeCard(id: "frost_nova_spin", title: "Kinetic Frost Nova", description: "Spinning ring fast unleashes a Frost Nova", category: .passive, rarity: .epic)
     ]
