@@ -11,22 +11,52 @@
 
 ## Table of Contents
 1. [Overview](#overview)
-2. [Core Gameplay Mechanics](#core-gameplay-mechanics)
-3. [Orbital Modules & Tier Evolutions](#orbital-modules--tier-evolutions)
-4. [2-to-1 Weapon Fusion & Combat Synergies](#2-to-1-weapon-fusion--combat-synergies)
-5. [Sector Progression, Bosses & Armory Workshop](#sector-progression-bosses--armory-workshop)
-6. [How to Play & Tactical Controls](#how-to-play--tactical-controls)
-7. [Technical Architecture](#technical-architecture)
-8. [Engineering Highlights](#engineering-highlights)
-9. [Getting Started](#getting-started)
-10. [Future Roadmap](#future-roadmap)
-11. [License](#license)
+2. [Screenshots](#screenshots)
+3. [Core Gameplay Mechanics](#core-gameplay-mechanics)
+4. [Orbital Modules & Tier Evolutions](#orbital-modules--tier-evolutions)
+5. [2-to-1 Weapon Fusion & Combat Synergies](#2-to-1-weapon-fusion--combat-synergies)
+6. [Sector Progression, Bosses & Armory Workshop](#sector-progression-bosses--armory-workshop)
+7. [How to Play & Tactical Controls](#how-to-play--tactical-controls)
+8. [Technical Architecture](#technical-architecture)
+9. [Engineering Highlights](#engineering-highlights)
+10. [Getting Started](#getting-started)
+11. [Future Roadmap](#future-roadmap)
+12. [License](#license)
 
 ---
 
 ## Overview
 
 **Orbital Bastion** transforms radial tower defense into an active, tactile one-thumb combat experience. Players rotate a 6-socket armed ring around a central **Prisma Core** to align auto-firing turrets, deflect incoming projectiles with kinetic shields, tap-intercept danger orbs, and merge Tier-3 weapons into apex fusion cannons mid-run—all rendered at 60fps with custom procedural `CGPath` vector graphics.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="Screenshots/01-main-menu.png" width="180" alt="Main Menu & Sector Selector" /><br />
+      <sub><b>Main Menu & Sectors</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/02-fusion-codex.png" width="180" alt="Weapon Fusion Codex" /><br />
+      <sub><b>Weapon Fusion Codex</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/03-active-combat.png" width="180" alt="Active Orbital Combat" /><br />
+      <sub><b>Active Orbital Combat</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/04-tactical-draft.png" width="180" alt="Tactical Upgrade Draft" /><br />
+      <sub><b>Tactical Upgrade Draft</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/05-pause-telemetry.png" width="180" alt="Tactical Telemetry & Build" /><br />
+      <sub><b>Tactical Telemetry</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -127,45 +157,5 @@ OrbitalBastion/
 ├── Scenes/
 │   ├── MainMenuScene.swift       # Tactical grid backdrop, orbital preview, stage selector & codex
 │   └── GameScene.swift           # Core 60fps combat loop, wave director, laser refraction & summary
+├── Screenshots/                  # Portfolio gameplay & UI captures referenced in README
 └── GameViewController.swift      # Portrait-locked SpriteKit SKView host
-
-Engineering Highlights
-Zero-Emoji Procedural Vector Iconography (TacticalIconFactory): Every UI glyph (hexagonal core shields, octahedron shards, 6-tooth mechanical gears, prism bolts, and 5-point star badges) is constructed mathematically via CGMutablePath and SKShapeNode, guaranteeing razor-sharp scaling across all iPhone display densities.
-
-Coordinate Space Isolation: Separates the zoom-scaled worldLayer (0.76x arena combat and camera shake transforms) from screen-space HUD and modal overlays using SpriteKit's convert(_:to:) and convert(_:from:).
-
-Context-Aware Roguelike Draft Filtering: UpgradeCatalog dynamically evaluates the player's mounted sockets before every draft—preventing dead draws (e.g., turret-only modifiers stay locked until a turret is mounted) and highlighting active Tier-3 fusion paths.
-
-Tactile Game Feel ("Juice"): Combines telegraphing laser sights (spawnAimTelegraph), micro-screen shakes, muzzle flashes, turret recoil animations, and UIImpactFeedbackGenerator haptics.
-
-Getting Started
-Prerequisites
-macOS with Xcode 15.0+
-
-iOS 16.0+ Simulator or physical iPhone/iPad
-
-Swift 5.9+
-
-Installation
-Clone the repository:
-
-Bash
-git clone [https://github.com/Dearry12/OrbitalBastion.git](https://github.com/Dearry12/OrbitalBastion.git)
-cd OrbitalBastion
-Open OrbitalBastion.xcodeproj in Xcode.
-
-Select a target device (e.g., iPhone 16 Pro).
-
-Press Cmd + R to build and launch.
-
-Future Roadmap
-[ ] Additional Fusion Recipes (Cryo-Gatling Blizzard Cannon & Solar-Aegis Reflector)
-
-[ ] Endless Survival Mode with global Game Center high-score leaderboards
-
-[ ] Boss telegraph pattern variations & elite enemy modifiers on Sector 03
-
-[ ] Interactive ring socket reordering during tactical pause
-
-License
-This project is licensed under the MIT License — feel free to explore, fork, and build upon it.
