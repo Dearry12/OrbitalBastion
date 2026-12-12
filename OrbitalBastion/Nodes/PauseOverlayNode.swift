@@ -53,8 +53,8 @@ final class PauseOverlayNode: SKNode {
         panel.addChild(title)
 
         let waveBadge = SKLabelNode(fontNamed: "Menlo-Bold")
-        waveBadge.text = "\(waveText)  •  3★ TARGET: ≥80% CORE INTEGRITY"
-        waveBadge.fontSize = 9.8
+        waveBadge.text = "\(waveText)  |  3-STAR REQ: ≥80% CORE INTEGRITY"
+        waveBadge.fontSize = 9.6
         waveBadge.fontColor = GamePalette.cyanElectric
         waveBadge.position = CGPoint(x: 0, y: topY - 72)
         panel.addChild(waveBadge)
@@ -101,7 +101,7 @@ final class PauseOverlayNode: SKNode {
 
         let totalStacks = acquiredUpgrades.reduce(0) { $0 + $1.count }
         let listHeader = SKLabelNode(fontNamed: "Menlo-Bold")
-        listHeader.text = "ACTIVE HARDWARE & MODS (\(acquiredUpgrades.count) TYPES • \(totalStacks) STACKS)"
+        listHeader.text = "ACTIVE HARDWARE & MODS (\(acquiredUpgrades.count) TYPES | \(totalStacks) STACKS)"
         listHeader.fontSize = 9.5
         listHeader.fontColor = .white
         listHeader.horizontalAlignmentMode = .left
@@ -195,7 +195,8 @@ final class PauseOverlayNode: SKNode {
         let fullBtnWidth = panelWidth - 32.0
 
         resumeButton = makeButton(
-            title: "▶ RESUME COMBAT",
+            title: "RESUME COMBAT",
+            icon: .playArrow,
             color: GamePalette.cyanElectric,
             width: fullBtnWidth,
             height: 46,
@@ -206,7 +207,8 @@ final class PauseOverlayNode: SKNode {
 
         let halfBtnWidth = (fullBtnWidth - 10.0) * 0.5
         restartButton = makeButton(
-            title: "↻ RESTART",
+            title: "RESTART",
+            icon: .reloadCycle,
             color: GamePalette.solarGold,
             width: halfBtnWidth,
             height: 40,
@@ -217,7 +219,8 @@ final class PauseOverlayNode: SKNode {
         panel.addChild(restartButton)
 
         menuButton = makeButton(
-            title: "✕ MAIN MENU",
+            title: "MAIN MENU",
+            icon: .closeCross,
             color: GamePalette.crimsonAlert,
             width: halfBtnWidth,
             height: 40,
@@ -241,6 +244,7 @@ final class PauseOverlayNode: SKNode {
 
     private func makeButton(
         title: String,
+        icon: TacticalIconType,
         color: SKColor,
         width: CGFloat,
         height: CGFloat,
@@ -253,11 +257,18 @@ final class PauseOverlayNode: SKNode {
         btn.strokeColor = color
         btn.lineWidth = isPrimary ? 1.8 : 1.3
 
+        let glyphColor = isPrimary ? .white : color
+        let glyph = TacticalIconFactory.make(icon, size: 12, color: glyphColor)
+        glyph.position = CGPoint(x: isPrimary ? -74 : -48, y: 0)
+        btn.addChild(glyph)
+
         let lbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         lbl.text = title
         lbl.fontSize = isPrimary ? 13.5 : 11.5
-        lbl.fontColor = isPrimary ? .white : color
+        lbl.fontColor = glyphColor
+        lbl.horizontalAlignmentMode = .left
         lbl.verticalAlignmentMode = .center
+        lbl.position = CGPoint(x: isPrimary ? -58 : -36, y: 0)
         btn.addChild(lbl)
         return btn
     }

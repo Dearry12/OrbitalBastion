@@ -14,13 +14,11 @@ final class OrbitalRingNode: SKNode {
     let ringRadius: CGFloat
     var sockets: [OrbitalSocket] = []
 
-    // Momentum & Frost Nova Spin State
     var angularVelocity: CGFloat = 0.0
     var hasFrostNovaSpin: Bool = false
     private var spinAccumulator: CGFloat = 0.0
     private var frostNovaCooldown: TimeInterval = 0.0
 
-    // Roguelike Modifiers
     var fireRateMultiplier: CGFloat = 1.0
     var turretDamageMultiplier: CGFloat = 1.0
     var turretExtraProjectiles: Int = 0
@@ -34,7 +32,6 @@ final class OrbitalRingNode: SKNode {
         sockets.contains { $0.attachment == .bastionAegisCannon }
     }
 
-    // Crimson Orbit Sawblades
     var hasOrbitBlades: Bool = false
     private var orbitBladeWorldAngle: CGFloat = 0.0
     private var bladeSpinAngle: CGFloat = 0.0
@@ -80,7 +77,6 @@ final class OrbitalRingNode: SKNode {
         innerTrack.fillColor = .clear
         addChild(innerTrack)
 
-        // Tactical 24-Segment Calibration Ticks on Ring
         let tickPath = CGMutablePath()
         for t in 0..<24 {
             let a = CGFloat(t) * (.pi / 12.0)
@@ -123,7 +119,6 @@ final class OrbitalRingNode: SKNode {
         }
     }
 
-    // MARK: - Mounting, Upgrading & True 2-Into-1 Fusion Merge
     @discardableResult
     func mountOrUpgrade(_ type: SocketAttachmentType) -> SocketAttachmentType? {
         if let existingIdx = sockets.firstIndex(where: { $0.attachment == type && $0.tier < 3 }) {
@@ -323,8 +318,8 @@ final class OrbitalRingNode: SKNode {
 
         if tier > 1 || type.isFusionWeapon {
             let tierBadge = SKLabelNode(fontNamed: "Menlo-Bold")
-            tierBadge.text = type.isFusionWeapon ? "★FUSED" : "T\(tier)"
-            tierBadge.fontSize = type.isFusionWeapon ? 8.0 : 8.5
+            tierBadge.text = type.isFusionWeapon ? "FUSED" : "T\(tier)"
+            tierBadge.fontSize = 8.0
             tierBadge.fontColor = type.isFusionWeapon ? GamePalette.cyanElectric : GamePalette.solarGold
             tierBadge.position = CGPoint(x: 0, y: -21)
             tierBadge.zRotation = -angle
@@ -346,7 +341,6 @@ final class OrbitalRingNode: SKNode {
         return sockets.filter { $0.attachment == type }.map { $0.tier }.max() ?? 0
     }
 
-    // MARK: - Rotation, Inertia & Frost Nova Spin
     @discardableResult
     func applyRotationDelta(_ delta: CGFloat) -> Bool {
         zRotation += delta
@@ -379,7 +373,6 @@ final class OrbitalRingNode: SKNode {
         return applyRotationDelta(delta)
     }
 
-    // MARK: - Combat & Geometry Helpers
     func worldAngleForSocket(_ index: Int) -> CGFloat {
         return zRotation + sockets[index].localAngle
     }
@@ -429,7 +422,6 @@ final class OrbitalRingNode: SKNode {
         shieldFlashRing.run(SKAction.fadeOut(withDuration: 0.18))
     }
 
-    // MARK: - Crimson Orbit Sawblades
     func enableOrbitBlades() {
         guard !hasOrbitBlades else { return }
         hasOrbitBlades = true

@@ -2,13 +2,13 @@ import SpriteKit
 
 struct DraftCardPresentation {
     let card: UpgradeCard
-    let currentTier: Int          // 0 = belum punya, 1 = T1, 2 = T2, 3 = T3
-    let maxTier: Int              // 3 untuk weapon/shield, 0 untuk passive/modifier
-    let actionTag: String         // Contoh: "NEW MODULE", "TIER 1 → 2", "FUSION MERGE"
+    let currentTier: Int
+    let maxTier: Int
+    let actionTag: String
     let actionColor: SKColor
-    let headlineBonus: String     // Ringkasan singkat di sebelah judul (e.g. "+1 RICOCHET" / "3x SPREAD")
-    let effectDetail: String      // Rincian efek konkret
-    let synergyHint: String?      // Status Fusion Merge
+    let headlineBonus: String
+    let effectDetail: String
+    let synergyHint: String?
     let synergyColor: SKColor
 }
 
@@ -19,6 +19,7 @@ final class LevelUpOverlayNode: SKNode {
     private var cardNodes: [(node: SKShapeNode, card: UpgradeCard)] = []
     private var rerollButton: SKShapeNode!
     private var rerollLabel: SKLabelNode!
+    private var rerollIcon: SKShapeNode!
     private var remainingRerolls: Int
     private let sceneSize: CGSize
 
@@ -34,7 +35,6 @@ final class LevelUpOverlayNode: SKNode {
         dim.strokeColor = .clear
         addChild(dim)
 
-        // Header Telemetry Bar
         let headerTag = SKLabelNode(fontNamed: "Menlo-Bold")
         headerTag.text = "CORE LEVEL \(String(format: "%02d", level)) // HARDWARE PROTOCOL"
         headerTag.fontSize = 11
@@ -71,7 +71,6 @@ final class LevelUpOverlayNode: SKNode {
             let cardY = startY - CGFloat(index) * spacing
             let accent = card.category.badgeColor
 
-            // Main Tactical Panel
             let cardBox = SKShapeNode(rectOf: CGSize(width: cardWidth, height: cardHeight), cornerRadius: 10)
             cardBox.position = CGPoint(x: sceneSize.width * 0.5, y: cardY)
             cardBox.fillColor = GamePalette.panelElevated
@@ -79,23 +78,20 @@ final class LevelUpOverlayNode: SKNode {
             cardBox.lineWidth = 1.4
             addChild(cardBox)
 
-            // Left Vertical Category Accent Stripe
             let leftStripe = SKShapeNode(rectOf: CGSize(width: 5.0, height: cardHeight - 16), cornerRadius: 2.5)
             leftStripe.position = CGPoint(x: -cardWidth * 0.5 + 8, y: 0)
             leftStripe.fillColor = accent
             leftStripe.strokeColor = .clear
             cardBox.addChild(leftStripe)
 
-            // Top-Left Category & Rarity Tag (Berbeda Warna per Kategori)
             let catLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-            catLabel.text = "\(card.category.rawValue) • \(card.rarity.rawValue)"
+            catLabel.text = "\(card.category.rawValue)  |  \(card.rarity.rawValue)"
             catLabel.fontSize = 9.5
             catLabel.fontColor = accent
             catLabel.horizontalAlignmentMode = .left
             catLabel.position = CGPoint(x: -cardWidth * 0.5 + 20, y: 42)
             cardBox.addChild(catLabel)
 
-            // Top-Right Action Pill
             let pillWidth: CGFloat = 118.0
             let pill = SKShapeNode(rectOf: CGSize(width: pillWidth, height: 19), cornerRadius: 4)
             pill.position = CGPoint(x: cardWidth * 0.5 - pillWidth * 0.5 - 12, y: 45)
@@ -111,7 +107,6 @@ final class LevelUpOverlayNode: SKNode {
             pillLabel.verticalAlignmentMode = .center
             pill.addChild(pillLabel)
 
-            // Weapon / Module Name
             let nameLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
             nameLabel.text = card.title
             nameLabel.fontSize = 17.5
@@ -120,7 +115,6 @@ final class LevelUpOverlayNode: SKNode {
             nameLabel.position = CGPoint(x: -cardWidth * 0.5 + 20, y: 15)
             cardBox.addChild(nameLabel)
 
-            // Visual Tier Segment Bar [■][■][□] untuk Weapon & Shield
             if item.maxTier > 0 {
                 let nextTier = min(item.maxTier, item.currentTier + 1)
                 let segWidth: CGFloat = 16.0
@@ -152,7 +146,6 @@ final class LevelUpOverlayNode: SKNode {
                 cardBox.addChild(bonusChip)
             }
 
-            // Divider Line
             let dividerPath = CGMutablePath()
             dividerPath.move(to: CGPoint(x: -cardWidth * 0.5 + 20, y: 3))
             dividerPath.addLine(to: CGPoint(x: cardWidth * 0.5 - 14, y: 3))
@@ -161,7 +154,6 @@ final class LevelUpOverlayNode: SKNode {
             divider.lineWidth = 1.0
             cardBox.addChild(divider)
 
-            // Effect Evolution Detail
             let descLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
             descLabel.text = item.effectDetail
             descLabel.fontSize = 11.8
@@ -170,11 +162,10 @@ final class LevelUpOverlayNode: SKNode {
             descLabel.position = CGPoint(x: -cardWidth * 0.5 + 20, y: -17)
             cardBox.addChild(descLabel)
 
-            // Fusion Merge Status Footer
             if let hint = item.synergyHint {
                 let hintLabel = SKLabelNode(fontNamed: "Menlo-Bold")
                 hintLabel.text = hint
-                hintLabel.fontSize = 9.8
+                hintLabel.fontSize = 9.5
                 hintLabel.fontColor = item.synergyColor
                 hintLabel.horizontalAlignmentMode = .left
                 hintLabel.position = CGPoint(x: -cardWidth * 0.5 + 20, y: -43)
@@ -186,27 +177,35 @@ final class LevelUpOverlayNode: SKNode {
     }
 
     private func buildRerollButton() {
-        rerollButton = SKShapeNode(rectOf: CGSize(width: 230, height: 42), cornerRadius: 8)
+        rerollButton = SKShapeNode(rectOf: CGSize(width: 242, height: 42), cornerRadius: 8)
         rerollButton.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.145)
         rerollButton.fillColor = GamePalette.panelElevated
         rerollButton.strokeColor = remainingRerolls > 0 ? GamePalette.cyanElectric : GamePalette.ringMetal
         rerollButton.lineWidth = 1.5
         addChild(rerollButton)
 
+        let iconColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+        rerollIcon = TacticalIconFactory.make(.reloadCycle, size: 13, color: iconColor)
+        rerollIcon.position = CGPoint(x: -96, y: 0)
+        rerollButton.addChild(rerollIcon)
+
         rerollLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-        rerollLabel.text = "↻ RECALIBRATE DRAFT [\(remainingRerolls)]"
-        rerollLabel.fontSize = 11.5
-        rerollLabel.fontColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+        rerollLabel.text = "RECALIBRATE DRAFT [\(remainingRerolls)]"
+        rerollLabel.fontSize = 11.0
+        rerollLabel.fontColor = iconColor
+        rerollLabel.horizontalAlignmentMode = .left
         rerollLabel.verticalAlignmentMode = .center
-        rerollLabel.position = rerollButton.position
-        addChild(rerollLabel)
+        rerollLabel.position = CGPoint(x: -82, y: 0)
+        rerollButton.addChild(rerollLabel)
     }
 
     func handleTap(at point: CGPoint) -> Bool {
         if rerollButton.contains(point), remainingRerolls > 0, let newPresentations = onRequestReroll?(), !newPresentations.isEmpty {
             remainingRerolls -= 1
-            rerollLabel.text = "↻ RECALIBRATE DRAFT [\(remainingRerolls)]"
-            rerollLabel.fontColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+            let activeColor = remainingRerolls > 0 ? GamePalette.cyanElectric : .gray
+            rerollLabel.text = "RECALIBRATE DRAFT [\(remainingRerolls)]"
+            rerollLabel.fontColor = activeColor
+            rerollIcon.strokeColor = activeColor
             rerollButton.strokeColor = remainingRerolls > 0 ? GamePalette.cyanElectric : GamePalette.ringMetal
             renderCards(newPresentations)
             return true

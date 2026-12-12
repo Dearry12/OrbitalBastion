@@ -25,11 +25,9 @@ final class GameScene: SKScene {
     private var supplyDroneHP: CGFloat = 0
     private var supplyDroneVelocity: CGVector = .zero
 
-    // Boss Relic Chest Drop
     private var bossRelicChestNode: SKNode?
     private var bossRelicAutoCollectTimer: TimeInterval = 0.0
 
-    // Game & Score State
     private var coreHP: Int = 120 + SaveManager.shared.bonusCoreHP
     private let maxCoreHP: Int = 120 + SaveManager.shared.bonusCoreHP
     private var currentWave: Int = 1
@@ -46,7 +44,6 @@ final class GameScene: SKScene {
     private var defeatCount: Int = 0
     private var isGameOver: Bool = false
 
-    // Roguelike Build Stats
     private var keeperShotCount: Int = 1
     private var keeperRicochetCount: Int = 0
     private var keeperPierceCount: Int = 0
@@ -55,7 +52,6 @@ final class GameScene: SKScene {
     private var vampiricHealPerLevel: Int = 0
     private var acquiredUpgrades: [AcquiredUpgradeEntry] = []
 
-    // Modal Overlays & Draft Queues
     private var levelUpOverlay: LevelUpOverlayNode?
     private var pauseOverlay: PauseOverlayNode?
     private var endSummaryOverlay: SKNode?
@@ -66,7 +62,6 @@ final class GameScene: SKScene {
         levelUpOverlay != nil || pauseOverlay != nil || endSummaryOverlay != nil
     }
 
-    // Combat & Fairness Timers
     private var keeperFireTimer: TimeInterval = 0.0
     private var waveSpawnTimer: TimeInterval = 0.0
     private var enemiesRemainingToSpawn: Int = 8
@@ -90,7 +85,6 @@ final class GameScene: SKScene {
     private var pulseFillBar: SKShapeNode!
     private var pulseLabel: SKLabelNode!
 
-    // One-Thumb Polar Touch Tracking
     private var arenaCenter: CGPoint = .zero
     private var isDraggingRing: Bool = false
     private var previousTouchAngle: CGFloat = 0.0
@@ -134,9 +128,7 @@ final class GameScene: SKScene {
         presentPauseMenu()
     }
 
-    // MARK: - Upgraded Tactical Radar Arena Backdrop
     private func buildArenaBackdrop() {
-        // Fine Tactical Coordinate Grid
         let gridStep: CGFloat = 64.0
         let gridPath = CGMutablePath()
         for idx in -6...6 {
@@ -151,7 +143,6 @@ final class GameScene: SKScene {
         gridNode.lineWidth = 0.9
         worldLayer.addChild(gridNode)
 
-        // Concentric Range Perimeter Rings
         let radii: [CGFloat] = [112, 200, 290, 385, 480]
         for r in radii {
             let circle = SKShapeNode(circleOfRadius: r)
@@ -162,7 +153,6 @@ final class GameScene: SKScene {
             worldLayer.addChild(circle)
         }
 
-        // Degree Tick Marks on Perimeter Ring (Radius 290)
         let perimTicks = CGMutablePath()
         for t in 0..<36 {
             let a = CGFloat(t) * (.pi / 18.0)
@@ -176,7 +166,6 @@ final class GameScene: SKScene {
         tickNode.lineWidth = 1.1
         worldLayer.addChild(tickNode)
 
-        // 8-Sector Radial Bearings + Cardinal Compass Labels (N/E/S/W)
         let cardinals = ["E // 090°", "NE", "N // 000°", "NW", "W // 270°", "SW", "S // 180°", "SE"]
         for i in 0..<8 {
             let angle = CGFloat(i) * (.pi / 4.0)
@@ -241,21 +230,27 @@ final class GameScene: SKScene {
         hudBg.zPosition = 50
         addChild(hudBg)
 
+        // Vector Core Crystal Icon instead of Heart Emoji
+        let coreIcon = TacticalIconFactory.make(.coreCrystal, size: 12, color: GamePalette.crimsonAlert)
+        coreIcon.position = CGPoint(x: 28, y: hudY + 9)
+        coreIcon.zPosition = 55
+        addChild(coreIcon)
+
         hpLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        hpLabel.text = "\(coreHP)/\(maxCoreHP)"
         hpLabel.fontSize = 12.0
         hpLabel.fontColor = GamePalette.crimsonAlert
         hpLabel.horizontalAlignmentMode = .left
-        hpLabel.position = CGPoint(x: 24, y: hudY + 4)
+        hpLabel.position = CGPoint(x: 38, y: hudY + 4)
         hpLabel.zPosition = 55
         addChild(hpLabel)
 
         starMissionHUDLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-        starMissionHUDLabel.text = "★★★ 100% HP (3★ PACE)"
+        starMissionHUDLabel.text = "3-STAR: 100% HP"
         starMissionHUDLabel.fontSize = 8.4
         starMissionHUDLabel.fontColor = GamePalette.solarGold
         starMissionHUDLabel.horizontalAlignmentMode = .left
-        starMissionHUDLabel.position = CGPoint(x: 24, y: hudY - 11)
+        starMissionHUDLabel.position = CGPoint(x: 22, y: hudY - 11)
         starMissionHUDLabel.zPosition = 55
         addChild(starMissionHUDLabel)
 
@@ -336,13 +331,13 @@ final class GameScene: SKScene {
     private func updateStarMissionHUD() {
         let hpPct = Int((Double(coreHP) / Double(maxCoreHP)) * 100.0)
         if hpPct >= 80 {
-            starMissionHUDLabel.text = "★★★ \(hpPct)% HP (3★ PACE)"
+            starMissionHUDLabel.text = "3-STAR PACE: \(hpPct)%"
             starMissionHUDLabel.fontColor = GamePalette.solarGold
         } else if hpPct >= 45 {
-            starMissionHUDLabel.text = "★★☆ \(hpPct)% HP (2★ PACE)"
+            starMissionHUDLabel.text = "2-STAR PACE: \(hpPct)%"
             starMissionHUDLabel.fontColor = GamePalette.cyanElectric
         } else {
-            starMissionHUDLabel.text = "★☆☆ \(hpPct)% HP (1★ PACE)"
+            starMissionHUDLabel.text = "1-STAR PACE: \(hpPct)%"
             starMissionHUDLabel.fontColor = GamePalette.crimsonAlert
         }
     }
@@ -350,12 +345,12 @@ final class GameScene: SKScene {
     private func updateSynergyStatusBanner() {
         var activeFusions: [String] = []
         if orbitalRing.hasPrismaticAnnihilator {
-            activeFusions.append("★ FUSED: PRISMATIC ANNIHILATOR")
+            activeFusions.append("[FUSED] PRISMATIC ANNIHILATOR")
         }
         if orbitalRing.hasBastionAegisCannon {
-            activeFusions.append("★ FUSED: BASTION AEGIS CANNON")
+            activeFusions.append("[FUSED] BASTION AEGIS CANNON")
         }
-        synergyStatusLabel.text = activeFusions.joined(separator: "  •  ")
+        synergyStatusLabel.text = activeFusions.joined(separator: "  |  ")
     }
 
     private func buildBottomGestureGuide() {
@@ -364,7 +359,7 @@ final class GameScene: SKScene {
         let btnHeight: CGFloat = 46.0
 
         let guideText = SKLabelNode(fontNamed: "Menlo-Bold")
-        guideText.text = "◄ SWIPE RING TO ROTATE  •  TAP ORBS TO INTERCEPT ►"
+        guideText.text = "SWIPE RING TO ROTATE  |  TAP ORBS TO INTERCEPT"
         guideText.fontSize = 9.2
         guideText.fontColor = SKColor.lightGray.withAlphaComponent(0.80)
         guideText.position = CGPoint(x: size.width * 0.5, y: bottomY + 42)
@@ -413,7 +408,7 @@ final class GameScene: SKScene {
         if !wasFull && pulseCharge >= 100.0 {
             SoundEngine.shared.play(.levelUp)
             lightHaptic.impactOccurred()
-            spawnFloatingTag("⚡ OVERDRIVE READY!", at: CGPoint(x: size.width * 0.5, y: 132.0), color: GamePalette.cyanElectric)
+            spawnFloatingTag("OVERDRIVE READY!", at: CGPoint(x: size.width * 0.5, y: 132.0), color: GamePalette.cyanElectric)
         }
     }
 
@@ -426,7 +421,7 @@ final class GameScene: SKScene {
             pulseButton.strokeColor = GamePalette.cyanElectric
             pulseButton.glowWidth = 2.0
             pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.36)
-            pulseLabel.text = "⚡ OVERDRIVE PULSE [100%]"
+            pulseLabel.text = "OVERDRIVE PULSE [100%]"
             pulseLabel.fontColor = .white
         } else {
             pulseButton.strokeColor = GamePalette.ringMetal
@@ -437,7 +432,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Rare Overdrive Energy Orb Drops
     private func trySpawnOverdriveEnergyOrb(at pos: CGPoint, enemyType: EnemyType) {
         let roll = Int.random(in: 1...100)
         let isMajor: Bool
@@ -519,12 +513,11 @@ final class GameScene: SKScene {
         lightHaptic.impactOccurred()
 
         let tagColor = orb.isMajor ? GamePalette.solarGold : GamePalette.cyanElectric
-        let label = orb.isMajor ? "⚡ SURGE CORE +\(gainedPct)%!" : "+\(gainedPct)% OVERDRIVE"
+        let label = orb.isMajor ? "SURGE CORE +\(gainedPct)%!" : "+\(gainedPct)% OVERDRIVE"
         spawnImpactSparks(at: worldPos, color: tagColor, count: orb.isMajor ? 10 : 5)
         spawnFloatingTag(label, at: convert(worldPos, from: worldLayer), color: tagColor)
     }
 
-    // MARK: - 15-Wave Setup & Boss Milestones
     private func setupWave(_ wave: Int) {
         currentWave = wave
         waveLabel.text = String(format: "WAVE %02d / %02d", currentWave, totalWaves)
@@ -574,7 +567,6 @@ final class GameScene: SKScene {
         worldLayer.addChild(enemy)
     }
 
-    // MARK: - Boss Relic Drop Chest
     private func spawnBossRelicChest(at pos: CGPoint) {
         bossRelicChestNode?.removeFromParent()
 
@@ -619,7 +611,7 @@ final class GameScene: SKScene {
         bossRelicChestNode = nil
 
         coreHP = min(maxCoreHP, coreHP + 30)
-        hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        hpLabel.text = "\(coreHP)/\(maxCoreHP)"
         updateStarMissionHUD()
         rerollsRemaining += 1
         score += 500
@@ -633,7 +625,6 @@ final class GameScene: SKScene {
         presentNextAvailableDraft()
     }
 
-    // MARK: - Gold Supply Drone Mid-Wave Event
     private func spawnSupplyDrone() {
         guard supplyDroneNode == nil else { return }
         let side: CGFloat = Bool.random() ? -1.0 : 1.0
@@ -691,7 +682,7 @@ final class GameScene: SKScene {
         supplyDroneNode = nil
 
         coreHP = min(maxCoreHP, coreHP + 25)
-        hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        hpLabel.text = "\(coreHP)/\(maxCoreHP)"
         updateStarMissionHUD()
         addOverdriveCharge(15.0)
         score += 120
@@ -702,7 +693,6 @@ final class GameScene: SKScene {
         gainEXP(55)
     }
 
-    // MARK: - Touch Controls
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
         let sceneLocation = touch.location(in: self)
@@ -812,7 +802,6 @@ final class GameScene: SKScene {
         score += 15
     }
 
-    // MARK: - Pause Menu & Build Inspector
     private func presentPauseMenu() {
         guard pauseOverlay == nil, levelUpOverlay == nil, !isGameOver else { return }
         isDraggingRing = false
@@ -858,7 +847,6 @@ final class GameScene: SKScene {
         addChild(pause)
     }
 
-    // MARK: - Active Abilities & Bastion Counter-Cannon
     private func triggerOverdrivePulse() {
         pulseCharge = 0.0
         updateOverdriveBarUI()
@@ -911,7 +899,7 @@ final class GameScene: SKScene {
             projectiles.append(proj)
             worldLayer.addChild(proj)
         }
-        spawnFloatingTag("★ BASTION COUNTER-VOLLEY!", at: convert(origin, from: worldLayer), color: GamePalette.solarGold)
+        spawnFloatingTag("BASTION COUNTER-VOLLEY!", at: convert(origin, from: worldLayer), color: GamePalette.solarGold)
     }
 
     private func triggerFrostNovaRing() {
@@ -945,7 +933,7 @@ final class GameScene: SKScene {
         spawnFloatingTag("FROST NOVA!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 135), color: GamePalette.frostIce)
     }
 
-    // MARK: - Roguelike Draft Presentation
+    // MARK: - Roguelike Draft Presentation (Zero Emoji)
     private func buildEligibleCardPool() -> [UpgradeCard] {
         return UpgradeCatalog.allCards.filter { card in
             if (card.id == "turret_overclock" || card.id == "turret_caliber" || card.id == "turret_multishot") && !orbitalRing.hasAnyTurret {
@@ -969,7 +957,7 @@ final class GameScene: SKScene {
                 let t = orbitalRing.currentTier(for: .rapidGatling)
                 let partnerMax = orbitalRing.maxTier(for: .deflectorShield)
                 let willFuseNow = (t == 2 && partnerMax >= 3)
-                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) -> \(t + 1)" : "EXTRA MOUNT"))
                 let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
@@ -984,13 +972,13 @@ final class GameScene: SKScene {
                 let hint: String
                 let hintColor: SKColor
                 if orbitalRing.hasBastionAegisCannon {
-                    hint = "★ BASTION AEGIS CANNON ACTIVE ON RING"
+                    hint = "[ACTIVE] BASTION AEGIS CANNON DEPLOYED ON RING"
                     hintColor = GamePalette.emeraldPassive
                 } else if willFuseNow {
-                    hint = "⚡ MERGES T3 GATLING + T3 SHIELD → BASTION AEGIS CANNON (FREES 1 SLOT!)"
+                    hint = "MERGES T3 GATLING + T3 SHIELD -> BASTION AEGIS CANNON (FREES 1 SLOT)"
                     hintColor = GamePalette.fusionPrismatic
                 } else {
-                    hint = "⚡ FUSION RECIPE: T3 Gatling + T3 Shield → Merges into Bastion Cannon"
+                    hint = "FUSION RECIPE: T3 Gatling + T3 Shield -> Merges into Bastion Cannon"
                     hintColor = GamePalette.solarGold
                 }
                 return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
@@ -999,7 +987,7 @@ final class GameScene: SKScene {
                 let t = orbitalRing.currentTier(for: .goldenLaser)
                 let partnerMax = orbitalRing.maxTier(for: .cyanFrost)
                 let willFuseNow = (t == 2 && partnerMax >= 3)
-                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) -> \(t + 1)" : "EXTRA MOUNT"))
                 let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
@@ -1014,13 +1002,13 @@ final class GameScene: SKScene {
                 let hint: String
                 let hintColor: SKColor
                 if orbitalRing.hasPrismaticAnnihilator {
-                    hint = "★ PRISMATIC ANNIHILATOR ACTIVE ON RING"
+                    hint = "[ACTIVE] PRISMATIC ANNIHILATOR DEPLOYED ON RING"
                     hintColor = GamePalette.emeraldPassive
                 } else if willFuseNow {
-                    hint = "⚡ MERGES T3 LASER + T3 FROST → PRISMATIC ANNIHILATOR (FREES 1 SLOT!)"
+                    hint = "MERGES T3 LASER + T3 FROST -> PRISMATIC ANNIHILATOR (FREES 1 SLOT)"
                     hintColor = GamePalette.fusionPrismatic
                 } else {
-                    hint = "⚡ FUSION RECIPE: T3 Laser + T3 Frost → Merges into Prismatic Annihilator"
+                    hint = "FUSION RECIPE: T3 Laser + T3 Frost -> Merges into Prismatic Annihilator"
                     hintColor = GamePalette.solarGold
                 }
                 return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
@@ -1029,7 +1017,7 @@ final class GameScene: SKScene {
                 let t = orbitalRing.currentTier(for: .cyanFrost)
                 let partnerMax = orbitalRing.maxTier(for: .goldenLaser)
                 let willFuseNow = (t == 2 && partnerMax >= 3)
-                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) -> \(t + 1)" : "EXTRA MOUNT"))
                 let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
@@ -1037,20 +1025,20 @@ final class GameScene: SKScene {
                 } else if t == 1 {
                     effect = "T2 EVOLUTION: +30% Cone Range & Launches 3 Piercing Ice Shards"
                 } else if t == 2 {
-                    effect = "T3 EVOLUTION: Absolute Zero Shatter (Triggers AoE Frost Explosion!)"
+                    effect = "T3 EVOLUTION: Absolute Zero Shatter (Triggers AoE Frost Explosion)"
                 } else {
                     effect = "Mounts an additional Tier 1 Cryo Emitter to an open socket"
                 }
                 let hint: String
                 let hintColor: SKColor
                 if orbitalRing.hasPrismaticAnnihilator {
-                    hint = "★ PRISMATIC ANNIHILATOR ACTIVE ON RING"
+                    hint = "[ACTIVE] PRISMATIC ANNIHILATOR DEPLOYED ON RING"
                     hintColor = GamePalette.emeraldPassive
                 } else if willFuseNow {
-                    hint = "⚡ MERGES T3 FROST + T3 LASER → PRISMATIC ANNIHILATOR (FREES 1 SLOT!)"
+                    hint = "MERGES T3 FROST + T3 LASER -> PRISMATIC ANNIHILATOR (FREES 1 SLOT)"
                     hintColor = GamePalette.fusionPrismatic
                 } else {
-                    hint = "⚡ FUSION RECIPE: T3 Frost + T3 Laser → Merges into Prismatic Annihilator"
+                    hint = "FUSION RECIPE: T3 Frost + T3 Laser -> Merges into Prismatic Annihilator"
                     hintColor = GamePalette.solarGold
                 }
                 return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
@@ -1059,7 +1047,7 @@ final class GameScene: SKScene {
                 let t = orbitalRing.currentTier(for: .deflectorShield)
                 let partnerMax = orbitalRing.maxTier(for: .rapidGatling)
                 let willFuseNow = (t == 2 && partnerMax >= 3)
-                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) -> \(t + 1)" : "EXTRA MOUNT"))
                 let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
@@ -1074,13 +1062,13 @@ final class GameScene: SKScene {
                 let hint: String
                 let hintColor: SKColor
                 if orbitalRing.hasBastionAegisCannon {
-                    hint = "★ BASTION AEGIS CANNON ACTIVE ON RING"
+                    hint = "[ACTIVE] BASTION AEGIS CANNON DEPLOYED ON RING"
                     hintColor = GamePalette.emeraldPassive
                 } else if willFuseNow {
-                    hint = "⚡ MERGES T3 SHIELD + T3 GATLING → BASTION AEGIS CANNON (FREES 1 SLOT!)"
+                    hint = "MERGES T3 SHIELD + T3 GATLING -> BASTION AEGIS CANNON (FREES 1 SLOT)"
                     hintColor = GamePalette.fusionPrismatic
                 } else {
-                    hint = "⚡ FUSION RECIPE: T3 Shield + T3 Gatling → Merges into Bastion Cannon"
+                    hint = "FUSION RECIPE: T3 Shield + T3 Gatling -> Merges into Bastion Cannon"
                     hintColor = GamePalette.solarGold
                 }
                 return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
@@ -1107,7 +1095,7 @@ final class GameScene: SKScene {
                     actionTag: "RANK \(ownedStacks + 1)",
                     actionColor: GamePalette.cyanElectric,
                     headlineBonus: "+34% SPD",
-                    effectDetail: "All Ring Turrets Fire Rate: \(curPct)% → \(curPct + 34)%",
+                    effectDetail: "All Ring Turrets Fire Rate: \(curPct)% -> \(curPct + 34)%",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
                 )
@@ -1121,7 +1109,7 @@ final class GameScene: SKScene {
                     actionTag: "RANK \(ownedStacks + 1)",
                     actionColor: GamePalette.cyanElectric,
                     headlineBonus: "+40% DMG",
-                    effectDetail: "All Ring Turrets Damage: \(curPct)% → \(curPct + 40)%",
+                    effectDetail: "All Ring Turrets Damage: \(curPct)% -> \(curPct + 40)%",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
                 )
@@ -1135,7 +1123,7 @@ final class GameScene: SKScene {
                     actionTag: "RANK \(ownedStacks + 1)",
                     actionColor: GamePalette.epicAmethyst,
                     headlineBonus: "+1 SHOT",
-                    effectDetail: "Ring Turret Projectiles / Beams per Shot: \(curProj) → \(curProj + 1)",
+                    effectDetail: "Ring Turret Projectiles / Beams per Shot: \(curProj) -> \(curProj + 1)",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
                 )
@@ -1149,7 +1137,7 @@ final class GameScene: SKScene {
                     actionTag: "RANK \(ownedStacks + 1)",
                     actionColor: GamePalette.crimsonAlert,
                     headlineBonus: "+32% DMG",
-                    effectDetail: "Core Keeper Bolt Damage: \(Int(keeperDamage)) → \(nextDmg) DMG",
+                    effectDetail: "Core Keeper Bolt Damage: \(Int(keeperDamage)) -> \(nextDmg) DMG",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
                 )
@@ -1162,13 +1150,13 @@ final class GameScene: SKScene {
                     actionTag: "RANK \(ownedStacks + 1)",
                     actionColor: GamePalette.crimsonAlert,
                     headlineBonus: "+2 BOLTS",
-                    effectDetail: "Core Keeper Spread Shots: \(keeperShotCount) → \(min(5, keeperShotCount + 2)) Bolts",
+                    effectDetail: "Core Keeper Spread Shots: \(keeperShotCount) -> \(min(5, keeperShotCount + 2)) Bolts",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
                 )
 
             default:
-                let tag = ownedStacks == 0 ? "ACTIVATE" : "RANK \(ownedStacks) → \(ownedStacks + 1)"
+                let tag = ownedStacks == 0 ? "ACTIVATE" : "RANK \(ownedStacks) -> \(ownedStacks + 1)"
                 return DraftCardPresentation(
                     card: card,
                     currentTier: 0,
@@ -1265,7 +1253,7 @@ final class GameScene: SKScene {
         case "vampiric_core":
             vampiricHealPerLevel += 8
             coreHP = min(maxCoreHP, coreHP + 30)
-            hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+            hpLabel.text = "\(coreHP)/\(maxCoreHP)"
             updateStarMissionHUD()
         case "overdrive_amp":    overdriveGainMultiplier += 0.45
         default: break
@@ -1278,13 +1266,12 @@ final class GameScene: SKScene {
             heavyHaptic.impactOccurred()
             triggerScreenShake(intensity: 7.5, duration: 0.30)
             spawnImpactSparks(at: arenaCenter, color: fused.accentColor, count: 24)
-            spawnFloatingTag("★ WEAPON FUSED: \(fused.displayName.uppercased()) (+1 FREE SLOT)!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 120), color: GamePalette.fusionPrismatic)
+            spawnFloatingTag("WEAPON FUSED: \(fused.displayName.uppercased()) (+1 FREE SLOT)!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 120), color: GamePalette.fusionPrismatic)
         } else {
             spawnFloatingTag(card.title, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 70), color: card.category.badgeColor)
         }
     }
 
-    // MARK: - Main Update Loop
     override func update(_ currentTime: TimeInterval) {
         if isPausedByModal || isGameOver {
             lastFrameTime = currentTime
@@ -2047,7 +2034,7 @@ final class GameScene: SKScene {
 
             if vampiricHealPerLevel > 0 {
                 coreHP = min(maxCoreHP, coreHP + vampiricHealPerLevel)
-                hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+                hpLabel.text = "\(coreHP)/\(maxCoreHP)"
                 updateStarMissionHUD()
             }
         }
@@ -2060,7 +2047,7 @@ final class GameScene: SKScene {
 
     private func applyCoreDamage(_ dmg: Int) {
         coreHP = max(0, coreHP - dmg)
-        hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        hpLabel.text = "\(coreHP)/\(maxCoreHP)"
         updateStarMissionHUD()
         SoundEngine.shared.play(.coreHit)
         triggerScreenShake(intensity: 6.5, duration: 0.22)
@@ -2144,6 +2131,7 @@ final class GameScene: SKScene {
         }
     }
 
+    // MARK: - Stage Victory / Defeat Summary (100% Vector Badges, Zero Emoji)
     private func showStageSummary(victory: Bool) {
         isGameOver = true
         let hpPercent = Int((Double(coreHP) / Double(maxCoreHP)) * 100.0)
@@ -2185,33 +2173,55 @@ final class GameScene: SKScene {
         header.position = CGPoint(x: 0, y: 116)
         card.addChild(header)
 
-        let stars = hpPercent >= 80 ? 3 : (hpPercent >= 45 ? 2 : 1)
-        let starText = victory ? String(repeating: "★ ", count: stars) + String(repeating: "☆ ", count: 3 - stars) : "WAVE \(currentWave) / \(totalWaves)"
-        let sub = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        sub.text = starText
-        sub.fontSize = 26
-        sub.fontColor = victory ? GamePalette.solarGold : GamePalette.cyanElectric
-        sub.position = CGPoint(x: 0, y: 74)
-        card.addChild(sub)
+        let stars = victory ? (hpPercent >= 80 ? 3 : (hpPercent >= 45 ? 2 : 1)) : 0
+        if victory {
+            for s in 0..<3 {
+                let isFilled = s < stars
+                let starBadge = TacticalIconFactory.make(.starBadge(filled: isFilled), size: 24, color: GamePalette.solarGold)
+                starBadge.position = CGPoint(x: CGFloat(s - 1) * 34.0, y: 82)
+                card.addChild(starBadge)
+            }
+        } else {
+            let sub = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+            sub.text = "REACHED WAVE \(currentWave) / \(totalWaves)"
+            sub.fontSize = 18
+            sub.fontColor = GamePalette.cyanElectric
+            sub.position = CGPoint(x: 0, y: 78)
+            card.addChild(sub)
+        }
 
         let criteriaLines: [(text: String, met: Bool)] = [
-            ("★   Complete All 15 Waves", victory),
-            ("★★  Core Integrity ≥ 45% (Yours: \(hpPercent)%)", victory && hpPercent >= 45),
-            ("★★★ Core Integrity ≥ 80% (Yours: \(hpPercent)%)", victory && hpPercent >= 80)
+            ("1-STAR  | Complete All 15 Waves", victory),
+            ("2-STAR  | Core Integrity ≥ 45% (Yours: \(hpPercent)%)", victory && hpPercent >= 45),
+            ("3-STAR  | Core Integrity ≥ 80% (Yours: \(hpPercent)%)", victory && hpPercent >= 80)
         ]
 
+        let leftX = -(size.width - 44) * 0.5 + 24
         for (idx, item) in criteriaLines.enumerated() {
+            let rowY = 34.0 - CGFloat(idx) * 22.0
+            let statusBox = SKShapeNode(rectOf: CGSize(width: 14, height: 14), cornerRadius: 3)
+            statusBox.position = CGPoint(x: leftX + 7, y: rowY + 4)
+            statusBox.fillColor = item.met ? GamePalette.emeraldPassive.withAlphaComponent(0.22) : .clear
+            statusBox.strokeColor = item.met ? GamePalette.emeraldPassive : SKColor(white: 0.45, alpha: 1.0)
+            statusBox.lineWidth = 1.2
+            card.addChild(statusBox)
+
+            if item.met {
+                let check = TacticalIconFactory.make(.checkMark, size: 10, color: GamePalette.emeraldPassive)
+                statusBox.addChild(check)
+            }
+
             let line = SKLabelNode(fontNamed: "Menlo-Bold")
-            line.text = (item.met ? "[✓] " : "[ ] ") + item.text
-            line.fontSize = 10.5
+            line.text = item.text
+            line.fontSize = 10.2
             line.fontColor = item.met ? GamePalette.emeraldPassive : SKColor(white: 0.62, alpha: 1.0)
             line.horizontalAlignmentMode = .left
-            line.position = CGPoint(x: -(size.width - 44) * 0.5 + 24, y: 34 - CGFloat(idx) * 20)
+            line.position = CGPoint(x: leftX + 22, y: rowY)
             card.addChild(line)
         }
 
         let statLine = SKLabelNode(fontNamed: "Menlo-Bold")
-        statLine.text = "SCORE: \(score) • SLAIN: \(defeatCount) • +◈\(earnedShards) SHARDS"
+        statLine.text = "SCORE: \(score)  |  SLAIN: \(defeatCount)  |  +\(earnedShards) SHARDS"
         statLine.fontSize = 10.5
         statLine.fontColor = .white
         statLine.position = CGPoint(x: 0, y: -56)

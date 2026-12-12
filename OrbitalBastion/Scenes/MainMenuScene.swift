@@ -12,9 +12,9 @@ struct StageInfo {
 
 enum StageCatalog {
     static let stages: [StageInfo] = [
-        StageInfo(id: 1, title: "SECTOR 01 // AETHER RIM", subtitle: "15 Waves • Bosses W5 / W10 / W15 • ★★★ ≥80% HP", threatTag: "STANDARD", accentColor: GamePalette.cyanElectric, enemyScale: 1.0),
-        StageInfo(id: 2, title: "SECTOR 02 // NEBULA RIFT", subtitle: "15 Waves • +25% Hostile Armor • ★★★ ≥80% HP", threatTag: "VETERAN", accentColor: GamePalette.solarGold, enemyScale: 1.25),
-        StageInfo(id: 3, title: "SECTOR 03 // ECLIPSE CORE", subtitle: "15 Waves • +55% Apex Onslaught • ★★★ ≥80% HP", threatTag: "NIGHTMARE", accentColor: GamePalette.crimsonAlert, enemyScale: 1.55)
+        StageInfo(id: 1, title: "SECTOR 01 // AETHER RIM", subtitle: "15 Waves • Bosses W5 / W10 / W15 • 3-Star Req: ≥80% HP", threatTag: "STANDARD", accentColor: GamePalette.cyanElectric, enemyScale: 1.0),
+        StageInfo(id: 2, title: "SECTOR 02 // NEBULA RIFT", subtitle: "15 Waves • +25% Hostile Armor • 3-Star Req: ≥80% HP", threatTag: "VETERAN", accentColor: GamePalette.solarGold, enemyScale: 1.25),
+        StageInfo(id: 3, title: "SECTOR 03 // ECLIPSE CORE", subtitle: "15 Waves • +55% Apex Onslaught • 3-Star Req: ≥80% HP", threatTag: "NIGHTMARE", accentColor: GamePalette.crimsonAlert, enemyScale: 1.55)
     ]
 }
 
@@ -42,9 +42,7 @@ final class MainMenuScene: SKScene {
         buildBottomCommandDeck()
     }
 
-    // MARK: - Tactical Radar & Grid Backdrop
     private func buildTacticalBackdrop() {
-        // Subtle Architectural Grid Lines
         let step: CGFloat = 44.0
         let gridPath = CGMutablePath()
         var x: CGFloat = 0
@@ -65,7 +63,6 @@ final class MainMenuScene: SKScene {
         gridNode.zPosition = 0
         addChild(gridNode)
 
-        // Concentric Orbital Horizon Rings behind Hero
         let showcaseCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.655)
         for (idx, radius) in [94.0, 136.0, 180.0].enumerated() {
             let orbit = SKShapeNode(circleOfRadius: radius)
@@ -77,7 +74,6 @@ final class MainMenuScene: SKScene {
             addChild(orbit)
         }
 
-        // Crosshair Axis behind Hero
         let axisPath = CGMutablePath()
         axisPath.move(to: CGPoint(x: showcaseCenter.x - 195, y: showcaseCenter.y))
         axisPath.addLine(to: CGPoint(x: showcaseCenter.x + 195, y: showcaseCenter.y))
@@ -94,7 +90,7 @@ final class MainMenuScene: SKScene {
         let safeTop = max(view?.safeAreaInsets.top ?? 58.0, 58.0)
         let topY = size.height - safeTop - 16.0
 
-        // Shards Module (Left)
+        // Shards Module (Left) with Vector Diamond Icon
         let shardBox = SKShapeNode(rectOf: CGSize(width: 162, height: 32), cornerRadius: 8)
         shardBox.position = CGPoint(x: 97, y: topY)
         shardBox.fillColor = GamePalette.panelElevated
@@ -103,14 +99,18 @@ final class MainMenuScene: SKScene {
         shardBox.zPosition = 10
         addChild(shardBox)
 
+        let shardIcon = TacticalIconFactory.make(.shardDiamond, size: 13, color: GamePalette.solarGold)
+        shardIcon.position = CGPoint(x: -62, y: 0)
+        shardBox.addChild(shardIcon)
+
         shardBadgeLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-        shardBadgeLabel.text = "◈ \(SaveManager.shared.aetherShards) SHARDS"
+        shardBadgeLabel.text = "\(SaveManager.shared.aetherShards) SHARDS"
         shardBadgeLabel.fontSize = 11.0
         shardBadgeLabel.fontColor = GamePalette.solarGold
+        shardBadgeLabel.horizontalAlignmentMode = .left
         shardBadgeLabel.verticalAlignmentMode = .center
-        shardBadgeLabel.position = shardBox.position
-        shardBadgeLabel.zPosition = 11
-        addChild(shardBadgeLabel)
+        shardBadgeLabel.position = CGPoint(x: -48, y: 0)
+        shardBox.addChild(shardBadgeLabel)
 
         // Audio Toggle Module (Right)
         sfxButton = SKShapeNode(rectOf: CGSize(width: 102, height: 32), cornerRadius: 8)
@@ -164,7 +164,6 @@ final class MainMenuScene: SKScene {
         previewKeeper.zPosition = 6
         addChild(previewKeeper)
 
-        // Pilot Telemetry Strip
         let rankName = computePilotRank(kills: SaveManager.shared.totalKills)
         let recordBar = SKShapeNode(rectOf: CGSize(width: size.width - 40, height: 28), cornerRadius: 7)
         recordBar.position = CGPoint(x: size.width * 0.5, y: size.height * 0.538)
@@ -175,8 +174,8 @@ final class MainMenuScene: SKScene {
         addChild(recordBar)
 
         let stats = SKLabelNode(fontNamed: "Menlo-Bold")
-        stats.text = "\(rankName) • BEST: \(SaveManager.shared.bestScore) • SLAIN: \(SaveManager.shared.totalKills)"
-        stats.fontSize = 9.8
+        stats.text = "RANK: \(rankName)  |  BEST: \(SaveManager.shared.bestScore)  |  SLAIN: \(SaveManager.shared.totalKills)"
+        stats.fontSize = 9.6
         stats.fontColor = SKColor(white: 0.88, alpha: 1.0)
         stats.verticalAlignmentMode = .center
         stats.position = recordBar.position
@@ -213,14 +212,12 @@ final class MainMenuScene: SKScene {
             addChild(card)
             stageCards.append(card)
 
-            // Left Vertical Accent Bar
             let accentBar = SKShapeNode(rectOf: CGSize(width: 4.5, height: 46), cornerRadius: 2.0)
             accentBar.position = CGPoint(x: -cardWidth * 0.5 + 8, y: 0)
             accentBar.fillColor = stage.accentColor
             accentBar.strokeColor = .clear
             card.addChild(accentBar)
 
-            // Threat Tag Chip
             let threatPill = SKShapeNode(rectOf: CGSize(width: 76, height: 18), cornerRadius: 4)
             threatPill.position = CGPoint(x: cardWidth * 0.5 - 50, y: 14)
             threatPill.fillColor = stage.accentColor.withAlphaComponent(0.16)
@@ -246,21 +243,20 @@ final class MainMenuScene: SKScene {
 
             let sub = SKLabelNode(fontNamed: "AvenirNext-Medium")
             sub.text = stage.subtitle
-            sub.fontSize = 10.0
+            sub.fontSize = 9.8
             sub.fontColor = SKColor(white: 0.78, alpha: 1.0)
             sub.horizontalAlignmentMode = .left
             sub.position = CGPoint(x: -cardWidth * 0.5 + 20, y: -14)
             card.addChild(sub)
 
+            // Vector 5-Point Star Rating Badges (Right Bottom)
             let stars = SaveManager.shared.starsForStage(stage.id)
-            let starStr = String(repeating: "★", count: stars) + String(repeating: "☆", count: max(0, 3 - stars))
-            let starLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
-            starLabel.text = starStr
-            starLabel.fontSize = 13.0
-            starLabel.fontColor = GamePalette.solarGold
-            starLabel.horizontalAlignmentMode = .right
-            starLabel.position = CGPoint(x: cardWidth * 0.5 - 14, y: -14)
-            card.addChild(starLabel)
+            for s in 0..<3 {
+                let isFilled = s < stars
+                let starIcon = TacticalIconFactory.make(.starBadge(filled: isFilled), size: 12.5, color: GamePalette.solarGold)
+                starIcon.position = CGPoint(x: cardWidth * 0.5 - 46.0 + CGFloat(s) * 15.0, y: -12)
+                card.addChild(starIcon)
+            }
         }
     }
 
@@ -278,14 +274,18 @@ final class MainMenuScene: SKScene {
         workshopButton.zPosition = 10
         addChild(workshopButton)
 
+        let gearIcon = TacticalIconFactory.make(.gearCog, size: 13, color: GamePalette.solarGold)
+        gearIcon.position = CGPoint(x: -halfWidth * 0.5 + 20, y: 0)
+        workshopButton.addChild(gearIcon)
+
         let workshopLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-        workshopLabel.text = "⚙ ARMORY UPGRADES"
-        workshopLabel.fontSize = 10.5
+        workshopLabel.text = "ARMORY UPGRADES"
+        workshopLabel.fontSize = 10.2
         workshopLabel.fontColor = GamePalette.solarGold
+        workshopLabel.horizontalAlignmentMode = .left
         workshopLabel.verticalAlignmentMode = .center
-        workshopLabel.position = workshopButton.position
-        workshopLabel.zPosition = 11
-        addChild(workshopLabel)
+        workshopLabel.position = CGPoint(x: -halfWidth * 0.5 + 33, y: 0)
+        workshopButton.addChild(workshopLabel)
 
         // Right Secondary Button: Fusion Recipe Codex
         codexButton = SKShapeNode(rectOf: CGSize(width: halfWidth, height: 44), cornerRadius: 9)
@@ -296,14 +296,18 @@ final class MainMenuScene: SKScene {
         codexButton.zPosition = 10
         addChild(codexButton)
 
+        let boltIcon = TacticalIconFactory.make(.fusionBolt, size: 13, color: GamePalette.epicAmethyst)
+        boltIcon.position = CGPoint(x: -halfWidth * 0.5 + 22, y: 0)
+        codexButton.addChild(boltIcon)
+
         let codexLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-        codexLabel.text = "⚡ FUSION RECIPES"
-        codexLabel.fontSize = 10.5
+        codexLabel.text = "FUSION RECIPES"
+        codexLabel.fontSize = 10.2
         codexLabel.fontColor = GamePalette.epicAmethyst
+        codexLabel.horizontalAlignmentMode = .left
         codexLabel.verticalAlignmentMode = .center
-        codexLabel.position = codexButton.position
-        codexLabel.zPosition = 11
-        addChild(codexLabel)
+        codexLabel.position = CGPoint(x: -halfWidth * 0.5 + 35, y: 0)
+        codexButton.addChild(codexLabel)
 
         // Primary Deploy Action Button
         deployButton = SKShapeNode(rectOf: CGSize(width: totalWidth, height: 54), cornerRadius: 11)
@@ -314,14 +318,18 @@ final class MainMenuScene: SKScene {
         deployButton.zPosition = 10
         addChild(deployButton)
 
+        let playIcon = TacticalIconFactory.make(.playArrow, size: 14, color: .white)
+        playIcon.position = CGPoint(x: -116, y: 0)
+        deployButton.addChild(playIcon)
+
         let deployLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        deployLabel.text = "▶ DEPLOY ORBITAL BASTION"
+        deployLabel.text = "DEPLOY ORBITAL BASTION"
         deployLabel.fontSize = 15.5
         deployLabel.fontColor = .white
+        deployLabel.horizontalAlignmentMode = .left
         deployLabel.verticalAlignmentMode = .center
-        deployLabel.position = deployButton.position
-        deployLabel.zPosition = 11
-        addChild(deployLabel)
+        deployLabel.position = CGPoint(x: -100, y: 0)
+        deployButton.addChild(deployLabel)
     }
 
     // MARK: - Fusion Recipe Codex Modal
@@ -361,14 +369,14 @@ final class MainMenuScene: SKScene {
 
         let recipes: [(title: String, formula: String, effect: String, accent: SKColor)] = [
             (
-                "★ PRISMATIC ANNIHILATOR",
-                "Solar Laser [T3]  +  Cryo Frost [T3]  →  1 Merged Module",
+                "PRISMATIC ANNIHILATOR",
+                "Solar Laser [T3]  +  Cryo Frost [T3]  ->  1 Merged Module",
                 "Fires a 3-Bounce Crystal Beam that freezes targets & triggers Shatter AoE. Frees 1 Ring Slot!",
                 GamePalette.frostIce
             ),
             (
-                "★ BASTION AEGIS CANNON",
-                "Aegis Shield [T3]  +  Rapid Gatling [T3]  →  1 Merged Module",
+                "BASTION AEGIS CANNON",
+                "Aegis Shield [T3]  +  Rapid Gatling [T3]  ->  1 Merged Module",
                 "Wide Golden Shield + 3-Way Ricochet Gatling. Parrying fires a 5-shell Counter-Volley! Frees 1 Slot!",
                 GamePalette.solarGold
             )
@@ -383,12 +391,16 @@ final class MainMenuScene: SKScene {
             box.lineWidth = 1.4
             panel.addChild(box)
 
+            let bolt = TacticalIconFactory.make(.fusionBolt, size: 14, color: r.accent)
+            bolt.position = CGPoint(x: -(panelW - 28) * 0.5 + 22, y: 37)
+            box.addChild(bolt)
+
             let rTitle = SKLabelNode(fontNamed: "AvenirNext-Heavy")
             rTitle.text = r.title
             rTitle.fontSize = 15
             rTitle.fontColor = r.accent
             rTitle.horizontalAlignmentMode = .left
-            rTitle.position = CGPoint(x: -(panelW - 28) * 0.5 + 14, y: 32)
+            rTitle.position = CGPoint(x: -(panelW - 28) * 0.5 + 36, y: 32)
             box.addChild(rTitle)
 
             let rForm = SKLabelNode(fontNamed: "Menlo-Bold")
@@ -452,7 +464,7 @@ final class MainMenuScene: SKScene {
             overlay.onClose = { [weak self] in
                 self?.workshopOverlay?.removeFromParent()
                 self?.workshopOverlay = nil
-                self?.shardBadgeLabel.text = "◈ \(SaveManager.shared.aetherShards) SHARDS"
+                self?.shardBadgeLabel.text = "\(SaveManager.shared.aetherShards) SHARDS"
             }
             workshopOverlay = overlay
             addChild(overlay)
