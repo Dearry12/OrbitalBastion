@@ -11,22 +11,52 @@
 
 ## Table of Contents
 1. [Overview](#overview)
-2. [Core Gameplay Mechanics](#core-gameplay-mechanics)
-3. [Orbital Modules & Tier Evolutions](#orbital-modules--tier-evolutions)
-4. [2-to-1 Weapon Fusion & Combat Synergies](#2-to-1-weapon-fusion--combat-synergies)
-5. [Sector Progression, Bosses & Armory Workshop](#sector-progression-bosses--armory-workshop)
-6. [How to Play & Tactical Controls](#how-to-play--tactical-controls)
-7. [Technical Architecture](#technical-architecture)
-8. [Engineering Highlights](#engineering-highlights)
-9. [Getting Started](#getting-started)
-10. [Future Roadmap](#future-roadmap)
-11. [License](#license)
+2. [Screenshots](#screenshots)
+3. [Core Gameplay Mechanics](#core-gameplay-mechanics)
+4. [Orbital Modules & Tier Evolutions](#orbital-modules--tier-evolutions)
+5. [2-to-1 Weapon Fusion & Combat Synergies](#2-to-1-weapon-fusion--combat-synergies)
+6. [Sector Progression, Bosses & Armory Workshop](#sector-progression-bosses--armory-workshop)
+7. [How to Play & Tactical Controls](#how-to-play--tactical-controls)
+8. [Technical Architecture](#technical-architecture)
+9. [Engineering Highlights](#engineering-highlights)
+10. [Getting Started](#getting-started)
+11. [Future Roadmap](#future-roadmap)
+12. [License](#license)
 
 ---
 
 ## Overview
 
 **Orbital Bastion** transforms radial tower defense into an active, tactile one-thumb combat experience. Players rotate a 6-socket armed ring around a central **Prisma Core** to align auto-firing turrets, deflect incoming projectiles with kinetic shields, tap-intercept danger orbs, and merge Tier-3 weapons into apex fusion cannons mid-run—all rendered at 60fps with custom procedural `CGPath` vector graphics.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="Screenshots/01-main-menu.png" width="180" alt="Main Menu & Sector Selector" /><br />
+      <sub><b>Main Menu & Sectors</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/02-fusion-codex.png" width="180" alt="Weapon Fusion Codex" /><br />
+      <sub><b>Weapon Fusion Codex</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/03-active-combat.png" width="180" alt="Active Orbital Combat" /><br />
+      <sub><b>Active Orbital Combat</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/04-tactical-draft.png" width="180" alt="Tactical Upgrade Draft" /><br />
+      <sub><b>Tactical Upgrade Draft</b></sub>
+    </td>
+    <td align="center">
+      <img src="Screenshots/05-pause-telemetry.png" width="180" alt="Tactical Telemetry & Build" /><br />
+      <sub><b>Tactical Telemetry</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -107,3 +137,25 @@ Aether Shards earned from runs and stage clears permanently upgrade base Bastion
 
 The codebase separates scene orchestration, polar ring physics, procedural vector iconography, and persistent progression:
 
+```text
+OrbitalBastion/
+├── Audio/
+│   └── SoundEngine.swift         # Low-latency SFX controller & mute state integration
+├── Models/
+│   ├── GamePalette.swift         # Centralized tactical dark-mode & elemental color tokens
+│   ├── UpgradeCatalog.swift      # Weighted roguelike card pool, tier tracking & synergy logic
+│   └── SaveManager.swift         # UserDefaults persistence for shards, stars, kills & armory levels
+├── Nodes/
+│   ├── TacticalIconFactory.swift # 100% CGPath procedural vector glyph generator (zero emoji)
+│   ├── OrbitalRingNode.swift     # 6-socket polar ring, angular inertia, shield arc & 2-to-1 fusion
+│   ├── KeeperNode.swift          # Central Prisma Core turret, auto-aiming & pulse shockwave VFX
+│   ├── EnemyNode.swift           # Swarmer, Sniper, Golem & multi-tier Boss AI + chill/shatter states
+│   ├── ProjectileNode.swift      # Pierce, ricochet & shield-deflection vector math
+│   ├── LevelUpOverlayNode.swift  # Roguelike 3-card draft modal with tier pips & reroll counter
+│   ├── PauseOverlayNode.swift    # Mid-run telemetry dashboard & active build chip inspector
+│   └── WorkshopOverlayNode.swift # Persistent Armory meta-upgrade storefront
+├── Scenes/
+│   ├── MainMenuScene.swift       # Tactical grid backdrop, orbital preview, stage selector & codex
+│   └── GameScene.swift           # Core 60fps combat loop, wave director, laser refraction & summary
+├── Screenshots/                  # Portfolio gameplay & UI captures referenced in README
+└── GameViewController.swift      # Portrait-locked SpriteKit SKView host
