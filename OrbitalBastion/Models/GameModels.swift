@@ -1,9 +1,10 @@
 import SpriteKit
 
 enum GamePalette {
-    static let bgObsidian     = SKColor(red: 0.04, green: 0.06, blue: 0.10, alpha: 1.0)
+    static let bgObsidian     = SKColor(red: 0.03, green: 0.05, blue: 0.08, alpha: 1.0)
     static let radarLine      = SKColor(red: 0.10, green: 0.22, blue: 0.34, alpha: 0.45)
-    static let cardSurface    = SKColor(red: 0.08, green: 0.11, blue: 0.18, alpha: 0.94)
+    static let cardSurface    = SKColor(red: 0.07, green: 0.10, blue: 0.16, alpha: 0.96)
+    static let panelElevated  = SKColor(red: 0.10, green: 0.14, blue: 0.22, alpha: 0.98)
     static let ringMetal      = SKColor(red: 0.18, green: 0.23, blue: 0.32, alpha: 1.0)
     static let cyanElectric   = SKColor(red: 0.00, green: 0.85, blue: 1.00, alpha: 1.0)
     static let solarGold      = SKColor(red: 1.00, green: 0.78, blue: 0.20, alpha: 1.0)
@@ -13,9 +14,10 @@ enum GamePalette {
     static let emeraldPassive = SKColor(red: 0.18, green: 0.92, blue: 0.58, alpha: 1.0)
 
     // Rarity Colors
-    static let commonSilver   = SKColor(red: 0.72, green: 0.78, blue: 0.86, alpha: 1.0)
-    static let rareAzure      = SKColor(red: 0.12, green: 0.76, blue: 1.00, alpha: 1.0)
-    static let epicAmethyst   = SKColor(red: 0.84, green: 0.36, blue: 1.00, alpha: 1.0)
+    static let commonSilver   = SKColor(red: 0.68, green: 0.75, blue: 0.84, alpha: 1.0)
+    static let rareAzure      = SKColor(red: 0.12, green: 0.78, blue: 1.00, alpha: 1.0)
+    static let epicAmethyst   = SKColor(red: 0.86, green: 0.38, blue: 1.00, alpha: 1.0)
+    static let fusionPrismatic = SKColor(red: 1.00, green: 0.84, blue: 0.28, alpha: 1.0)
 }
 
 enum SocketAttachmentType: String, CaseIterable {
@@ -23,31 +25,52 @@ enum SocketAttachmentType: String, CaseIterable {
     case goldenLaser
     case cyanFrost
     case deflectorShield
+    // Evolved Fusion Weapons (2 Tier-3 modules merged into 1)
+    case prismaticAnnihilator
+    case bastionAegisCannon
+
+    var isFusionWeapon: Bool {
+        return self == .prismaticAnnihilator || self == .bastionAegisCannon
+    }
+
+    var isShieldCapable: Bool {
+        return self == .deflectorShield || self == .bastionAegisCannon
+    }
+
+    var isTurretCapable: Bool {
+        return self != .deflectorShield
+    }
 
     var displayName: String {
         switch self {
-        case .rapidGatling:   return "Rapid Gatling"
-        case .goldenLaser:    return "Solar Laser"
-        case .cyanFrost:      return "Frost Cone"
-        case .deflectorShield: return "Aegis Shield"
+        case .rapidGatling:         return "Rapid Gatling"
+        case .goldenLaser:          return "Solar Laser"
+        case .cyanFrost:            return "Cryo Frost"
+        case .deflectorShield:      return "Aegis Shield"
+        case .prismaticAnnihilator: return "Prismatic Annihilator"
+        case .bastionAegisCannon:   return "Bastion Aegis Cannon"
         }
     }
 
     var accentColor: SKColor {
         switch self {
-        case .rapidGatling:   return .orange
-        case .goldenLaser:    return GamePalette.solarGold
-        case .cyanFrost:      return GamePalette.frostIce
-        case .deflectorShield: return GamePalette.cyanElectric
+        case .rapidGatling:         return .orange
+        case .goldenLaser:          return GamePalette.solarGold
+        case .cyanFrost:            return GamePalette.frostIce
+        case .deflectorShield:      return GamePalette.cyanElectric
+        case .prismaticAnnihilator: return GamePalette.frostIce
+        case .bastionAegisCannon:   return GamePalette.solarGold
         }
     }
 
     var baseCooldown: TimeInterval {
         switch self {
-        case .rapidGatling:   return 0.42
-        case .goldenLaser:    return 1.35
-        case .cyanFrost:      return 0.95
-        case .deflectorShield: return 0.0
+        case .rapidGatling:         return 0.42
+        case .goldenLaser:          return 1.32
+        case .cyanFrost:            return 0.92
+        case .deflectorShield:      return 0.0
+        case .prismaticAnnihilator: return 0.95
+        case .bastionAegisCannon:   return 0.38
         }
     }
 }
@@ -60,10 +83,10 @@ enum EnemyType {
 }
 
 enum UpgradeCategory: String {
-    case ringMount   = "RING MOUNT"
-    case turretMod   = "TURRET MOD"
-    case keeperMod   = "KEEPER MOD"
-    case passive     = "CORE PASSIVE"
+    case ringMount   = "WEAPON HARDWARE"
+    case turretMod   = "BALLISTIC MOD"
+    case keeperMod   = "CORE KEEPER"
+    case passive     = "REACTOR PASSIVE"
 
     var badgeColor: SKColor {
         switch self {
@@ -76,9 +99,9 @@ enum UpgradeCategory: String {
 }
 
 enum CardRarity: String {
-    case common = "COMMON"
-    case rare   = "RARE"
-    case epic   = "EPIC"
+    case common = "STANDARD"
+    case rare   = "ADVANCED"
+    case epic   = "PROTOTYPE"
 
     var color: SKColor {
         switch self {
@@ -113,14 +136,14 @@ struct AcquiredUpgradeEntry {
 enum UpgradeCatalog {
     static let allCards: [UpgradeCard] = [
         // Ring Attachments
-        UpgradeCard(id: "mount_gatling", title: "Mount Rapid Gatling", description: "Install or upgrade Gatling turret on ring", category: .ringMount, rarity: .common),
-        UpgradeCard(id: "mount_frost", title: "Mount Frost Emitter", description: "Install or upgrade Frost Cone turret on ring", category: .ringMount, rarity: .common),
-        UpgradeCard(id: "mount_shield", title: "Mount Aegis Shield", description: "Install or upgrade curved Parry Shield arc", category: .ringMount, rarity: .common),
-        UpgradeCard(id: "mount_laser", title: "Mount Solar Laser", description: "Install or upgrade piercing Laser Cannon", category: .ringMount, rarity: .rare),
+        UpgradeCard(id: "mount_gatling", title: "Rapid Gatling", description: "Kinetic rotary turret", category: .ringMount, rarity: .common),
+        UpgradeCard(id: "mount_frost", title: "Cryo Frost Emitter", description: "Sub-zero cone projector", category: .ringMount, rarity: .common),
+        UpgradeCard(id: "mount_shield", title: "Aegis Deflector", description: "Orbital parry barrier", category: .ringMount, rarity: .common),
+        UpgradeCard(id: "mount_laser", title: "Solar Prism Laser", description: "Refracting thermal beam", category: .ringMount, rarity: .rare),
 
         // Turret & Shield Modifiers
-        UpgradeCard(id: "turret_overclock", title: "Overclock Servos", description: "+34% fire rate for all mounted ring turrets", category: .turretMod, rarity: .common),
-        UpgradeCard(id: "turret_caliber", title: "Heavy Caliber", description: "+40% damage for all mounted ring turrets", category: .turretMod, rarity: .rare),
+        UpgradeCard(id: "turret_overclock", title: "Overclock Servos", description: "+34% fire rate for all ring turrets", category: .turretMod, rarity: .common),
+        UpgradeCard(id: "turret_caliber", title: "Heavy Caliber", description: "+40% damage for all ring turrets", category: .turretMod, rarity: .rare),
         UpgradeCard(id: "wide_shield", title: "Aegis Expansion", description: "Widen all Deflector Shield arcs by +45%", category: .turretMod, rarity: .rare),
         UpgradeCard(id: "turret_multishot", title: "Split Barrels", description: "Ring turrets fire +1 extra parallel projectile", category: .turretMod, rarity: .epic),
 
@@ -137,7 +160,6 @@ enum UpgradeCatalog {
         UpgradeCard(id: "frost_nova_spin", title: "Kinetic Frost Nova", description: "Spinning ring fast unleashes a Frost Nova", category: .passive, rarity: .epic)
     ]
 
-    /// Mengambil kartu dengan peluang Rare & Epic lebih tinggi, serta mode khusus Boss Relic (hanya Rare & Epic)
     static func drawDraft(from pool: [UpgradeCard], count: Int = 3, playerLevel: Int = 1, bossRewardOnly: Bool = false) -> [UpgradeCard] {
         var filteredPool = bossRewardOnly ? pool.filter { $0.rarity != .common } : pool
         if filteredPool.count < count {

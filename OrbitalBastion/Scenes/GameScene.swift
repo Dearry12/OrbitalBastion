@@ -79,6 +79,7 @@ final class GameScene: SKScene {
 
     // HUD Nodes
     private var hpLabel: SKLabelNode!
+    private var starMissionHUDLabel: SKLabelNode!
     private var waveLabel: SKLabelNode!
     private var waveProgressFill: SKShapeNode!
     private var levelLabel: SKLabelNode!
@@ -187,9 +188,9 @@ final class GameScene: SKScene {
         let capsuleWidth = size.width - 36.0 - pauseBtnSize
         let capsuleCenterX = 14.0 + capsuleWidth * 0.5
 
-        let hudBg = SKShapeNode(rectOf: CGSize(width: capsuleWidth, height: 50), cornerRadius: 14)
+        let hudBg = SKShapeNode(rectOf: CGSize(width: capsuleWidth, height: 52), cornerRadius: 12)
         hudBg.position = CGPoint(x: capsuleCenterX, y: hudY)
-        hudBg.fillColor = GamePalette.cardSurface
+        hudBg.fillColor = GamePalette.panelElevated
         hudBg.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.45)
         hudBg.lineWidth = 1.4
         hudBg.zPosition = 50
@@ -197,24 +198,33 @@ final class GameScene: SKScene {
 
         hpLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
-        hpLabel.fontSize = 12.5
+        hpLabel.fontSize = 12.0
         hpLabel.fontColor = GamePalette.crimsonAlert
         hpLabel.horizontalAlignmentMode = .left
-        hpLabel.position = CGPoint(x: 24, y: hudY - 5)
+        hpLabel.position = CGPoint(x: 24, y: hudY + 4)
         hpLabel.zPosition = 55
         addChild(hpLabel)
+
+        starMissionHUDLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+        starMissionHUDLabel.text = "★★★ ≥80% HP"
+        starMissionHUDLabel.fontSize = 8.8
+        starMissionHUDLabel.fontColor = GamePalette.solarGold
+        starMissionHUDLabel.horizontalAlignmentMode = .left
+        starMissionHUDLabel.position = CGPoint(x: 24, y: hudY - 11)
+        starMissionHUDLabel.zPosition = 55
+        addChild(starMissionHUDLabel)
 
         waveLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         waveLabel.text = "WAVE 01 / 15"
         waveLabel.fontSize = 12.5
         waveLabel.fontColor = .white
-        waveLabel.position = CGPoint(x: capsuleCenterX + 4, y: hudY + 4)
+        waveLabel.position = CGPoint(x: capsuleCenterX + 8, y: hudY + 4)
         waveLabel.zPosition = 55
         addChild(waveLabel)
 
-        let waveBarWidth: CGFloat = 86.0
+        let waveBarWidth: CGFloat = 84.0
         let waveBarBg = SKShapeNode(rectOf: CGSize(width: waveBarWidth, height: 5.5), cornerRadius: 2.75)
-        waveBarBg.position = CGPoint(x: capsuleCenterX + 4, y: hudY - 9)
+        waveBarBg.position = CGPoint(x: capsuleCenterX + 8, y: hudY - 9)
         waveBarBg.fillColor = GamePalette.ringMetal
         waveBarBg.strokeColor = .clear
         waveBarBg.zPosition = 55
@@ -238,14 +248,14 @@ final class GameScene: SKScene {
         levelLabel.zPosition = 55
         addChild(levelLabel)
 
-        let barBg = SKShapeNode(rectOf: CGSize(width: 58, height: 5.5), cornerRadius: 2.75)
-        barBg.position = CGPoint(x: rightEdge - 29, y: hudY - 9)
+        let barBg = SKShapeNode(rectOf: CGSize(width: 56, height: 5.5), cornerRadius: 2.75)
+        barBg.position = CGPoint(x: rightEdge - 28, y: hudY - 9)
         barBg.fillColor = GamePalette.ringMetal
         barBg.strokeColor = .clear
         barBg.zPosition = 55
         addChild(barBg)
 
-        expFillBar = SKShapeNode(rectOf: CGSize(width: 58, height: 5.5), cornerRadius: 2.75)
+        expFillBar = SKShapeNode(rectOf: CGSize(width: 56, height: 5.5), cornerRadius: 2.75)
         expFillBar.position = barBg.position
         expFillBar.fillColor = GamePalette.cyanElectric
         expFillBar.strokeColor = .clear
@@ -253,18 +263,17 @@ final class GameScene: SKScene {
         expFillBar.zPosition = 56
         addChild(expFillBar)
 
-        // Active Fusion Status Banner di bawah HUD
-        synergyStatusLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        synergyStatusLabel = SKLabelNode(fontNamed: "Menlo-Bold")
         synergyStatusLabel.text = ""
-        synergyStatusLabel.fontSize = 10.5
+        synergyStatusLabel.fontSize = 10.0
         synergyStatusLabel.fontColor = GamePalette.solarGold
         synergyStatusLabel.position = CGPoint(x: size.width * 0.5, y: hudY - 40)
         synergyStatusLabel.zPosition = 55
         addChild(synergyStatusLabel)
 
-        pauseButton = SKShapeNode(rectOf: CGSize(width: pauseBtnSize, height: 50), cornerRadius: 14)
+        pauseButton = SKShapeNode(rectOf: CGSize(width: pauseBtnSize, height: 52), cornerRadius: 12)
         pauseButton.position = CGPoint(x: size.width - 14.0 - pauseBtnSize * 0.5, y: hudY)
-        pauseButton.fillColor = GamePalette.cardSurface
+        pauseButton.fillColor = GamePalette.panelElevated
         pauseButton.strokeColor = GamePalette.solarGold.withAlphaComponent(0.75)
         pauseButton.lineWidth = 1.4
         pauseButton.zPosition = 50
@@ -279,13 +288,27 @@ final class GameScene: SKScene {
         }
     }
 
+    private func updateStarMissionHUD() {
+        let hpPct = Int((Double(coreHP) / Double(maxCoreHP)) * 100.0)
+        if hpPct >= 80 {
+            starMissionHUDLabel.text = "★★★ \(hpPct)% HP (3★ PACE)"
+            starMissionHUDLabel.fontColor = GamePalette.solarGold
+        } else if hpPct >= 45 {
+            starMissionHUDLabel.text = "★★☆ \(hpPct)% HP (2★ PACE)"
+            starMissionHUDLabel.fontColor = GamePalette.cyanElectric
+        } else {
+            starMissionHUDLabel.text = "★☆☆ \(hpPct)% HP (1★ PACE)"
+            starMissionHUDLabel.fontColor = GamePalette.crimsonAlert
+        }
+    }
+
     private func updateSynergyStatusBanner() {
         var activeFusions: [String] = []
-        if orbitalRing.hasPrismaticBeamSynergy {
-            activeFusions.append("★ PRISMATIC SHATTER BEAM")
+        if orbitalRing.hasPrismaticAnnihilator {
+            activeFusions.append("★ FUSED: PRISMATIC ANNIHILATOR")
         }
-        if orbitalRing.hasBastionCounterSynergy {
-            activeFusions.append("★ BASTION COUNTER-FIRE")
+        if orbitalRing.hasBastionAegisCannon {
+            activeFusions.append("★ FUSED: BASTION AEGIS CANNON")
         }
         synergyStatusLabel.text = activeFusions.joined(separator: "  •  ")
     }
@@ -303,10 +326,10 @@ final class GameScene: SKScene {
         guideText.zPosition = 40
         addChild(guideText)
 
-        pulseButton = SKShapeNode(rectOf: CGSize(width: btnWidth, height: btnHeight), cornerRadius: btnHeight * 0.5)
+        pulseButton = SKShapeNode(rectOf: CGSize(width: btnWidth, height: btnHeight), cornerRadius: 12)
         pulseButton.name = "pulse_button"
         pulseButton.position = CGPoint(x: size.width * 0.5, y: bottomY)
-        pulseButton.fillColor = GamePalette.cardSurface
+        pulseButton.fillColor = GamePalette.panelElevated
         pulseButton.strokeColor = GamePalette.ringMetal
         pulseButton.lineWidth = 1.8
         pulseButton.zPosition = 50
@@ -315,7 +338,7 @@ final class GameScene: SKScene {
         let innerWidth = btnWidth - 8.0
         let innerHeight = btnHeight - 8.0
         let fillRect = CGRect(x: 0, y: -innerHeight * 0.5, width: innerWidth, height: innerHeight)
-        pulseFillBar = SKShapeNode(rect: fillRect, cornerRadius: innerHeight * 0.5)
+        pulseFillBar = SKShapeNode(rect: fillRect, cornerRadius: 8)
         pulseFillBar.name = "pulse_button"
         pulseFillBar.position = CGPoint(x: (size.width * 0.5) - innerWidth * 0.5, y: bottomY)
         pulseFillBar.fillColor = GamePalette.solarGold.withAlphaComponent(0.28)
@@ -324,10 +347,10 @@ final class GameScene: SKScene {
         pulseFillBar.zPosition = 51
         addChild(pulseFillBar)
 
-        pulseLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        pulseLabel = SKLabelNode(fontNamed: "Menlo-Bold")
         pulseLabel.name = "pulse_button"
         pulseLabel.text = "OVERDRIVE CHARGE • 0%"
-        pulseLabel.fontSize = 11.5
+        pulseLabel.fontSize = 11.0
         pulseLabel.fontColor = SKColor(white: 0.85, alpha: 1.0)
         pulseLabel.verticalAlignmentMode = .center
         pulseLabel.position = pulseButton.position
@@ -358,7 +381,7 @@ final class GameScene: SKScene {
             pulseButton.strokeColor = GamePalette.cyanElectric
             pulseButton.glowWidth = 2.5
             pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.36)
-            pulseLabel.text = "⚡ OVERDRIVE PULSE (100%)"
+            pulseLabel.text = "⚡ OVERDRIVE PULSE [100%]"
             pulseLabel.fontColor = .white
         } else {
             pulseButton.strokeColor = GamePalette.ringMetal
@@ -554,6 +577,7 @@ final class GameScene: SKScene {
 
         coreHP = min(maxCoreHP, coreHP + 30)
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        updateStarMissionHUD()
         rerollsRemaining += 1
         score += 500
 
@@ -626,6 +650,7 @@ final class GameScene: SKScene {
 
         coreHP = min(maxCoreHP, coreHP + 25)
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        updateStarMissionHUD()
         addOverdriveCharge(15.0)
         score += 120
 
@@ -792,7 +817,7 @@ final class GameScene: SKScene {
         addChild(pause)
     }
 
-    // MARK: - Active Abilities & Tier 3 Weapon Synergies
+    // MARK: - Active Abilities & Bastion Counter-Cannon
     private func triggerOverdrivePulse() {
         pulseCharge = 0.0
         updateOverdriveBarUI()
@@ -827,24 +852,25 @@ final class GameScene: SKScene {
             x: arenaCenter.x + cos(angle) * (orbitalRing.ringRadius + 14.0),
             y: arenaCenter.y + sin(angle) * (orbitalRing.ringRadius + 14.0)
         )
-        let speed: CGFloat = 650.0
+        let speed: CGFloat = 660.0
         for s in 0..<5 {
             let offset = (CGFloat(s) - 2.0) * 0.11
             let shotAngle = angle + offset
             let proj = ProjectileNode(
                 position: origin,
                 velocity: CGVector(dx: cos(shotAngle) * speed, dy: sin(shotAngle) * speed),
-                damage: 26.0 * orbitalRing.turretDamageMultiplier,
+                damage: 28.0 * orbitalRing.turretDamageMultiplier,
                 fromPlayer: true,
                 color: GamePalette.solarGold,
                 radius: 4.8,
-                pierceCount: 1
+                pierceCount: 1,
+                ricochetCount: 1
             )
             proj.zPosition = 20
             projectiles.append(proj)
             worldLayer.addChild(proj)
         }
-        spawnFloatingTag("★ BASTION COUNTER!", at: convert(origin, from: worldLayer), color: GamePalette.solarGold)
+        spawnFloatingTag("★ BASTION COUNTER-VOLLEY!", at: convert(origin, from: worldLayer), color: GamePalette.solarGold)
     }
 
     private func triggerFrostNovaRing() {
@@ -879,7 +905,7 @@ final class GameScene: SKScene {
         spawnFloatingTag("FROST NOVA!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 135), color: GamePalette.frostIce)
     }
 
-    // MARK: - Roguelike Draft Presentation (Transparansi Efek Upgrade & Status Fusion)
+    // MARK: - Roguelike Draft Presentation (Clear Weapon Evolution & 2-to-1 Fusion Merge)
     private func buildEligibleCardPool() -> [UpgradeCard] {
         return UpgradeCatalog.allCards.filter { card in
             if (card.id == "turret_overclock" || card.id == "turret_caliber" || card.id == "turret_multishot") && !orbitalRing.hasAnyTurret {
@@ -902,126 +928,133 @@ final class GameScene: SKScene {
             case "mount_gatling":
                 let t = orbitalRing.currentTier(for: .rapidGatling)
                 let partnerMax = orbitalRing.maxTier(for: .deflectorShield)
-                let tag = t == 0 ? "INSTALL • NEW" : (t == 1 ? "UPGRADE • T1 → T2" : (t == 2 ? "EVOLVE • T2 → T3" : "INSTALL • EXTRA"))
-                let color = t == 0 ? GamePalette.emeraldPassive : (t == 2 ? GamePalette.cyanElectric : GamePalette.solarGold)
+                let willFuseNow = (t == 2 && partnerMax >= 3)
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
-                    effect = "Tier 1: Rapid kinetic rounds (20 DMG • High Fire Rate)"
+                    effect = "T1: Rapid kinetic rounds (20 DMG • High Fire Rate)"
                 } else if t == 1 {
-                    effect = "Tier 2: +45% Bullet DMG (29 DMG) & Faster Turret Tracking"
+                    effect = "T2 EVOLUTION: Fires 2 parallel Armor-Piercing rounds (+45% DMG)"
                 } else if t == 2 {
-                    effect = "Tier 3 MAX: Golden Rounds (38 DMG) • +1 Extra Shot & Piercing!"
+                    effect = "T3 EVOLUTION: Fires 3-Way Ricochet Volley (bounces 1x + 38 DMG)"
                 } else {
                     effect = "Mounts an additional Tier 1 Gatling Turret to an open socket"
                 }
-                let fusionHint: String
-                let fusionColor: SKColor
-                if orbitalRing.hasBastionCounterSynergy {
-                    fusionHint = "★ FUSION ACTIVE: Bastion Counter-Fire"
-                    fusionColor = GamePalette.emeraldPassive
-                } else if t == 2 && partnerMax >= 3 {
-                    fusionHint = "⚡ UNLOCKS FUSION NOW: Bastion Counter-Fire!"
-                    fusionColor = GamePalette.cyanElectric
+                let hint: String
+                let hintColor: SKColor
+                if orbitalRing.hasBastionAegisCannon {
+                    hint = "★ BASTION AEGIS CANNON ACTIVE ON RING"
+                    hintColor = GamePalette.emeraldPassive
+                } else if willFuseNow {
+                    hint = "⚡ MERGES T3 GATLING + T3 SHIELD → BASTION AEGIS CANNON (FREES 1 SLOT!)"
+                    hintColor = GamePalette.fusionPrismatic
                 } else {
-                    fusionHint = "⚡ FUSION: T3 Gatling + T3 Shield (\(partnerMax >= 3 ? "Shield T3 Ready" : "Need Shield T3"))"
-                    fusionColor = GamePalette.solarGold
+                    hint = "⚡ FUSION RECIPE: T3 Gatling + T3 Shield → Merges into Bastion Cannon"
+                    hintColor = GamePalette.solarGold
                 }
-                return DraftCardPresentation(card: card, actionTag: tag, actionColor: color, effectDetail: effect, synergyHint: fusionHint, synergyColor: fusionColor)
+                return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
 
             case "mount_laser":
                 let t = orbitalRing.currentTier(for: .goldenLaser)
                 let partnerMax = orbitalRing.maxTier(for: .cyanFrost)
-                let tag = t == 0 ? "INSTALL • NEW" : (t == 1 ? "UPGRADE • T1 → T2" : (t == 2 ? "EVOLVE • T2 → T3" : "INSTALL • EXTRA"))
-                let color = t == 0 ? GamePalette.emeraldPassive : (t == 2 ? GamePalette.cyanElectric : GamePalette.solarGold)
+                let willFuseNow = (t == 2 && partnerMax >= 3)
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
-                    effect = "Tier 1: Piercing solar beam (58 DMG • Vaporizes Enemy Orbs)"
+                    effect = "T1: Piercing solar beam (58 DMG • Vaporizes Enemy Orbs)"
                 } else if t == 1 {
-                    effect = "Tier 2: +45% Beam DMG (84 DMG) & Wider Thermal Core"
+                    effect = "T2 EVOLUTION: Refraction Ricochet (Beam bounces 1x + 84 DMG)"
                 } else if t == 2 {
-                    effect = "Tier 3 MAX: Dual-Focus Solar Lance (110 DMG • +1 Extra Beam!)"
+                    effect = "T3 EVOLUTION: Dual-Bounce Prism (Bounces 2x + Solar Burn 110 DMG)"
                 } else {
                     effect = "Mounts an additional Tier 1 Solar Laser to an open socket"
                 }
-                let fusionHint: String
-                let fusionColor: SKColor
-                if orbitalRing.hasPrismaticBeamSynergy {
-                    fusionHint = "★ FUSION ACTIVE: Prismatic Shatter Beam"
-                    fusionColor = GamePalette.emeraldPassive
-                } else if t == 2 && partnerMax >= 3 {
-                    fusionHint = "⚡ UNLOCKS FUSION NOW: Prismatic Shatter Beam!"
-                    fusionColor = GamePalette.cyanElectric
+                let hint: String
+                let hintColor: SKColor
+                if orbitalRing.hasPrismaticAnnihilator {
+                    hint = "★ PRISMATIC ANNIHILATOR ACTIVE ON RING"
+                    hintColor = GamePalette.emeraldPassive
+                } else if willFuseNow {
+                    hint = "⚡ MERGES T3 LASER + T3 FROST → PRISMATIC ANNIHILATOR (FREES 1 SLOT!)"
+                    hintColor = GamePalette.fusionPrismatic
                 } else {
-                    fusionHint = "⚡ FUSION: T3 Laser + T3 Frost (\(partnerMax >= 3 ? "Frost T3 Ready" : "Need Frost T3"))"
-                    fusionColor = GamePalette.solarGold
+                    hint = "⚡ FUSION RECIPE: T3 Laser + T3 Frost → Merges into Prismatic Annihilator"
+                    hintColor = GamePalette.solarGold
                 }
-                return DraftCardPresentation(card: card, actionTag: tag, actionColor: color, effectDetail: effect, synergyHint: fusionHint, synergyColor: fusionColor)
+                return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
 
             case "mount_frost":
                 let t = orbitalRing.currentTier(for: .cyanFrost)
                 let partnerMax = orbitalRing.maxTier(for: .goldenLaser)
-                let tag = t == 0 ? "INSTALL • NEW" : (t == 1 ? "UPGRADE • T1 → T2" : (t == 2 ? "EVOLVE • T2 → T3" : "INSTALL • EXTRA"))
-                let color = t == 0 ? GamePalette.emeraldPassive : (t == 2 ? GamePalette.cyanElectric : GamePalette.solarGold)
+                let willFuseNow = (t == 2 && partnerMax >= 3)
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
-                    effect = "Tier 1: Cryo flamethrower cone (21 DMG • Chills & Slows Enemies)"
+                    effect = "T1: Sub-zero cryo cone (21 DMG • Chills & Slows Enemies)"
                 } else if t == 1 {
-                    effect = "Tier 2: +45% Cryo DMG (30 DMG) • +24px Cone Range & More Flakes"
+                    effect = "T2 EVOLUTION: +30% Cone Range & Launches 3 Piercing Ice Shards"
                 } else if t == 2 {
-                    effect = "Tier 3 MAX: Blinding Blizzard Cone (40 DMG • +1 Extra Cone & Deep Slow!)"
+                    effect = "T3 EVOLUTION: Absolute Zero Shatter (Triggers AoE Frost Explosion!)"
                 } else {
                     effect = "Mounts an additional Tier 1 Cryo Emitter to an open socket"
                 }
-                let fusionHint: String
-                let fusionColor: SKColor
-                if orbitalRing.hasPrismaticBeamSynergy {
-                    fusionHint = "★ FUSION ACTIVE: Prismatic Shatter Beam"
-                    fusionColor = GamePalette.emeraldPassive
-                } else if t == 2 && partnerMax >= 3 {
-                    fusionHint = "⚡ UNLOCKS FUSION NOW: Prismatic Shatter Beam!"
-                    fusionColor = GamePalette.cyanElectric
+                let hint: String
+                let hintColor: SKColor
+                if orbitalRing.hasPrismaticAnnihilator {
+                    hint = "★ PRISMATIC ANNIHILATOR ACTIVE ON RING"
+                    hintColor = GamePalette.emeraldPassive
+                } else if willFuseNow {
+                    hint = "⚡ MERGES T3 FROST + T3 LASER → PRISMATIC ANNIHILATOR (FREES 1 SLOT!)"
+                    hintColor = GamePalette.fusionPrismatic
                 } else {
-                    fusionHint = "⚡ FUSION: T3 Frost + T3 Laser (\(partnerMax >= 3 ? "Laser T3 Ready" : "Need Laser T3"))"
-                    fusionColor = GamePalette.solarGold
+                    hint = "⚡ FUSION RECIPE: T3 Frost + T3 Laser → Merges into Prismatic Annihilator"
+                    hintColor = GamePalette.solarGold
                 }
-                return DraftCardPresentation(card: card, actionTag: tag, actionColor: color, effectDetail: effect, synergyHint: fusionHint, synergyColor: fusionColor)
+                return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
 
             case "mount_shield":
                 let t = orbitalRing.currentTier(for: .deflectorShield)
                 let partnerMax = orbitalRing.maxTier(for: .rapidGatling)
-                let tag = t == 0 ? "INSTALL • NEW" : (t == 1 ? "UPGRADE • T1 → T2" : (t == 2 ? "EVOLVE • T2 → T3" : "INSTALL • EXTRA"))
-                let color = t == 0 ? GamePalette.emeraldPassive : (t == 2 ? GamePalette.cyanElectric : GamePalette.solarGold)
+                let willFuseNow = (t == 2 && partnerMax >= 3)
+                let tag = willFuseNow ? "FUSION MERGE!" : (t == 0 ? "NEW MODULE" : (t < 3 ? "TIER \(t) → \(t + 1)" : "EXTRA MOUNT"))
+                let color = willFuseNow ? GamePalette.fusionPrismatic : (t == 0 ? GamePalette.emeraldPassive : GamePalette.cyanElectric)
                 let effect: String
                 if t == 0 {
-                    effect = "Tier 1: Deflects enemy shots back (+7% Overdrive on Parry)"
+                    effect = "T1: Curved barrier that deflects shots (+7% Overdrive on Parry)"
                 } else if t == 1 {
-                    effect = "Tier 2: +35% Wider Shield Arc & Stronger Knockback Barrier"
+                    effect = "T2 EVOLUTION: +35% Wider Barrier Arc & Heavy Knockback"
                 } else if t == 2 {
-                    effect = "Tier 3 MAX: Golden Aegis (+70% Arc Width • Unlocks Counter-Fire)"
+                    effect = "T3 EVOLUTION: Golden Aegis (+70% Arc Width • Ready for Fusion)"
                 } else {
                     effect = "Mounts an additional Tier 1 Aegis Shield to another sector"
                 }
-                let fusionHint: String
-                let fusionColor: SKColor
-                if orbitalRing.hasBastionCounterSynergy {
-                    fusionHint = "★ FUSION ACTIVE: Bastion Counter-Fire"
-                    fusionColor = GamePalette.emeraldPassive
-                } else if t == 2 && partnerMax >= 3 {
-                    fusionHint = "⚡ UNLOCKS FUSION NOW: Bastion Counter-Fire!"
-                    fusionColor = GamePalette.cyanElectric
+                let hint: String
+                let hintColor: SKColor
+                if orbitalRing.hasBastionAegisCannon {
+                    hint = "★ BASTION AEGIS CANNON ACTIVE ON RING"
+                    hintColor = GamePalette.emeraldPassive
+                } else if willFuseNow {
+                    hint = "⚡ MERGES T3 SHIELD + T3 GATLING → BASTION AEGIS CANNON (FREES 1 SLOT!)"
+                    hintColor = GamePalette.fusionPrismatic
                 } else {
-                    fusionHint = "⚡ FUSION: T3 Shield + T3 Gatling (\(partnerMax >= 3 ? "Gatling T3 Ready" : "Need Gatling T3"))"
-                    fusionColor = GamePalette.solarGold
+                    hint = "⚡ FUSION RECIPE: T3 Shield + T3 Gatling → Merges into Bastion Cannon"
+                    hintColor = GamePalette.solarGold
                 }
-                return DraftCardPresentation(card: card, actionTag: tag, actionColor: color, effectDetail: effect, synergyHint: fusionHint, synergyColor: fusionColor)
+                return DraftCardPresentation(card: card, currentTier: t, maxTier: 3, actionTag: tag, actionColor: color, headlineBonus: "", effectDetail: effect, synergyHint: hint, synergyColor: hintColor)
 
             case "orbit_blades":
                 return DraftCardPresentation(
                     card: card,
-                    actionTag: "EQUIP • ORBITAL",
+                    currentTier: 0,
+                    maxTier: 0,
+                    actionTag: "ORBITAL EQUIP",
                     actionColor: GamePalette.crimsonAlert,
-                    effectDetail: "Deploys 2 spinning crimson sawblades that slice enemies & delete orbs",
-                    synergyHint: "Passive perimeter defense (independent of manual ring swipe)",
+                    headlineBonus: "2x SAWBLADES",
+                    effectDetail: "Deploys 2 autonomous spinning blades that slice foes & delete orbs",
+                    synergyHint: "Independent perimeter orbit (rotates automatically around ring)",
                     synergyColor: GamePalette.solarGold
                 )
 
@@ -1029,8 +1062,11 @@ final class GameScene: SKScene {
                 let curPct = Int(orbitalRing.fireRateMultiplier * 100)
                 return DraftCardPresentation(
                     card: card,
-                    actionTag: "MODIFIER • LVL \(ownedStacks + 1)",
+                    currentTier: 0,
+                    maxTier: 0,
+                    actionTag: "RANK \(ownedStacks + 1)",
                     actionColor: GamePalette.cyanElectric,
+                    headlineBonus: "+34% SPD",
                     effectDetail: "All Ring Turrets Fire Rate: \(curPct)% → \(curPct + 34)%",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
@@ -1040,8 +1076,11 @@ final class GameScene: SKScene {
                 let curPct = Int(orbitalRing.turretDamageMultiplier * 100)
                 return DraftCardPresentation(
                     card: card,
-                    actionTag: "MODIFIER • LVL \(ownedStacks + 1)",
+                    currentTier: 0,
+                    maxTier: 0,
+                    actionTag: "RANK \(ownedStacks + 1)",
                     actionColor: GamePalette.cyanElectric,
+                    headlineBonus: "+40% DMG",
                     effectDetail: "All Ring Turrets Damage: \(curPct)% → \(curPct + 40)%",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
@@ -1051,8 +1090,11 @@ final class GameScene: SKScene {
                 let curProj = 1 + orbitalRing.turretExtraProjectiles
                 return DraftCardPresentation(
                     card: card,
-                    actionTag: "MODIFIER • LVL \(ownedStacks + 1)",
-                    actionColor: GamePalette.cyanElectric,
+                    currentTier: 0,
+                    maxTier: 0,
+                    actionTag: "RANK \(ownedStacks + 1)",
+                    actionColor: GamePalette.epicAmethyst,
+                    headlineBonus: "+1 SHOT",
                     effectDetail: "Ring Turret Projectiles / Beams per Shot: \(curProj) → \(curProj + 1)",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
@@ -1062,8 +1104,11 @@ final class GameScene: SKScene {
                 let nextDmg = Int(keeperDamage * 1.32)
                 return DraftCardPresentation(
                     card: card,
-                    actionTag: "KEEPER • LVL \(ownedStacks + 1)",
-                    actionColor: GamePalette.cyanElectric,
+                    currentTier: 0,
+                    maxTier: 0,
+                    actionTag: "RANK \(ownedStacks + 1)",
+                    actionColor: GamePalette.crimsonAlert,
+                    headlineBonus: "+32% DMG",
                     effectDetail: "Core Keeper Bolt Damage: \(Int(keeperDamage)) → \(nextDmg) DMG",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
@@ -1072,19 +1117,25 @@ final class GameScene: SKScene {
             case "keeper_triple":
                 return DraftCardPresentation(
                     card: card,
-                    actionTag: "KEEPER • LVL \(ownedStacks + 1)",
-                    actionColor: GamePalette.cyanElectric,
+                    currentTier: 0,
+                    maxTier: 0,
+                    actionTag: "RANK \(ownedStacks + 1)",
+                    actionColor: GamePalette.crimsonAlert,
+                    headlineBonus: "+2 BOLTS",
                     effectDetail: "Core Keeper Spread Shots: \(keeperShotCount) → \(min(5, keeperShotCount + 2)) Bolts",
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
                 )
 
             default:
-                let tag = ownedStacks == 0 ? "PASSIVE • LVL 1" : "UPGRADE • LVL \(ownedStacks) → \(ownedStacks + 1)"
+                let tag = ownedStacks == 0 ? "ACTIVATE" : "RANK \(ownedStacks) → \(ownedStacks + 1)"
                 return DraftCardPresentation(
                     card: card,
+                    currentTier: 0,
+                    maxTier: 0,
                     actionTag: tag,
-                    actionColor: GamePalette.cyanElectric,
+                    actionColor: GamePalette.emeraldPassive,
+                    headlineBonus: "",
                     effectDetail: card.description,
                     synergyHint: nil,
                     synergyColor: GamePalette.solarGold
@@ -1148,20 +1199,19 @@ final class GameScene: SKScene {
     }
 
     private func applyUpgradeCard(_ card: UpgradeCard) {
-        let hadPrismatic = orbitalRing.hasPrismaticBeamSynergy
-        let hadBastion = orbitalRing.hasBastionCounterSynergy
-
         if let idx = acquiredUpgrades.firstIndex(where: { $0.card.id == card.id }) {
             acquiredUpgrades[idx].count += 1
         } else {
             acquiredUpgrades.append(AcquiredUpgradeEntry(card: card, count: 1))
         }
 
+        var newlyFusedWeapon: SocketAttachmentType?
+
         switch card.id {
-        case "mount_gatling":    orbitalRing.mountOrUpgrade(.rapidGatling)
-        case "mount_laser":      orbitalRing.mountOrUpgrade(.goldenLaser)
-        case "mount_frost":      orbitalRing.mountOrUpgrade(.cyanFrost)
-        case "mount_shield":     orbitalRing.mountOrUpgrade(.deflectorShield)
+        case "mount_gatling":    newlyFusedWeapon = orbitalRing.mountOrUpgrade(.rapidGatling)
+        case "mount_laser":      newlyFusedWeapon = orbitalRing.mountOrUpgrade(.goldenLaser)
+        case "mount_frost":      newlyFusedWeapon = orbitalRing.mountOrUpgrade(.cyanFrost)
+        case "mount_shield":     newlyFusedWeapon = orbitalRing.mountOrUpgrade(.deflectorShield)
         case "turret_overclock": orbitalRing.fireRateMultiplier += 0.34
         case "turret_caliber":   orbitalRing.turretDamageMultiplier += 0.40
         case "turret_multishot": orbitalRing.turretExtraProjectiles = min(3, orbitalRing.turretExtraProjectiles + 1)
@@ -1176,24 +1226,21 @@ final class GameScene: SKScene {
             vampiricHealPerLevel += 8
             coreHP = min(maxCoreHP, coreHP + 30)
             hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+            updateStarMissionHUD()
         case "overdrive_amp":    overdriveGainMultiplier += 0.45
         default: break
         }
 
         updateSynergyStatusBanner()
 
-        if !hadPrismatic && orbitalRing.hasPrismaticBeamSynergy {
+        if let fused = newlyFusedWeapon {
             SoundEngine.shared.play(.levelUp)
             heavyHaptic.impactOccurred()
-            triggerScreenShake(intensity: 6.0, duration: 0.25)
-            spawnFloatingTag("★ FUSION UNLOCKED: PRISMATIC SHATTER BEAM!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 115), color: GamePalette.frostIce)
-        } else if !hadBastion && orbitalRing.hasBastionCounterSynergy {
-            SoundEngine.shared.play(.levelUp)
-            heavyHaptic.impactOccurred()
-            triggerScreenShake(intensity: 6.0, duration: 0.25)
-            spawnFloatingTag("★ FUSION UNLOCKED: BASTION COUNTER-FIRE!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 115), color: GamePalette.solarGold)
+            triggerScreenShake(intensity: 7.5, duration: 0.30)
+            spawnImpactSparks(at: arenaCenter, color: fused.accentColor, count: 24)
+            spawnFloatingTag("★ WEAPON FUSED: \(fused.displayName.uppercased()) (+1 FREE SLOT)!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 120), color: GamePalette.fusionPrismatic)
         } else {
-            spawnFloatingTag(card.title, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 70), color: card.rarity.color)
+            spawnFloatingTag(card.title, at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 70), color: card.category.badgeColor)
         }
     }
 
@@ -1345,39 +1392,44 @@ final class GameScene: SKScene {
         }
     }
 
+    // MARK: - Ring Turret Combat (Distinct Evolutions T1/T2/T3 & Fused Weapons)
     private func updateRingTurretsCombat(dt: TimeInterval) {
-        let prismaticSynergy = orbitalRing.hasPrismaticBeamSynergy
-
         for i in orbitalRing.sockets.indices {
-            guard let type = orbitalRing.sockets[i].attachment, type != .deflectorShield else { continue }
+            guard let type = orbitalRing.sockets[i].attachment, type.isTurretCapable else { continue }
             guard orbitalRing.tickSocketCooldown(at: i, dt: dt) else { continue }
 
             let muzzlePos = orbitalRing.socketWorldPosition(i)
             let baseAngle = orbitalRing.worldAngleForSocket(i)
             let tier = orbitalRing.sockets[i].tier
-            let isEvolvedTier3 = (tier >= 3)
             let tierMultiplier = (1.0 + CGFloat(tier - 1) * 0.45) * orbitalRing.turretDamageMultiplier
             orbitalRing.triggerTurretRecoil(at: i)
 
-            let shotCount = 1 + orbitalRing.turretExtraProjectiles + (isEvolvedTier3 ? 1 : 0)
-            let spread: CGFloat = 0.13
-
             switch type {
-            case .rapidGatling:
-                let bulletColor: SKColor = isEvolvedTier3 ? GamePalette.solarGold : .orange
+            case .rapidGatling, .bastionAegisCannon:
+                let isBastion = (type == .bastionAegisCannon)
+                let bulletColor: SKColor = (tier >= 3 || isBastion) ? GamePalette.solarGold : .orange
                 spawnMuzzleFlash(at: muzzlePos, color: bulletColor, radius: 6.5)
-                let speed: CGFloat = 600.0
-                for s in 0..<shotCount {
-                    let offset = (CGFloat(s) - CGFloat(shotCount - 1) * 0.5) * spread
+
+                // T1 = 1 peluru, T2 = 2 peluru (pierce 1), T3 / Bastion = 3 peluru (ricochet 1)
+                let baseVolley = isBastion ? 3 : tier
+                let totalShots = baseVolley + orbitalRing.turretExtraProjectiles
+                let pierce = (tier >= 2 || isBastion) ? 1 : 0
+                let ricochet = (tier >= 3 || isBastion) ? 1 : 0
+                let spread: CGFloat = 0.12
+                let speed: CGFloat = 610.0
+
+                for s in 0..<totalShots {
+                    let offset = (CGFloat(s) - CGFloat(totalShots - 1) * 0.5) * spread
                     let angle = baseAngle + offset
                     let proj = ProjectileNode(
                         position: muzzlePos,
                         velocity: CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed),
-                        damage: 20 * tierMultiplier,
+                        damage: (isBastion ? 26.0 : 20.0) * tierMultiplier,
                         fromPlayer: true,
                         color: bulletColor,
-                        radius: isEvolvedTier3 ? 4.6 : 4.2,
-                        pierceCount: isEvolvedTier3 ? 1 : 0
+                        radius: (tier >= 3 || isBastion) ? 4.6 : 4.2,
+                        pierceCount: pierce,
+                        ricochetCount: ricochet
                     )
                     proj.zPosition = 20
                     projectiles.append(proj)
@@ -1387,20 +1439,41 @@ final class GameScene: SKScene {
             case .goldenLaser:
                 SoundEngine.shared.play(.laserBeam)
                 triggerScreenShake(intensity: 2.5, duration: 0.12)
-                for s in 0..<shotCount {
-                    let offset = (CGFloat(s) - CGFloat(shotCount - 1) * 0.5) * 0.12
-                    firePiercingLaserBeam(
+                // T1 = 0 ricochet, T2 = 1 ricochet, T3 = 2 ricochets
+                let bounces = max(0, tier - 1)
+                let beamCount = 1 + orbitalRing.turretExtraProjectiles
+                for s in 0..<beamCount {
+                    let offset = (CGFloat(s) - CGFloat(beamCount - 1) * 0.5) * 0.12
+                    fireRefractingLaserBeam(
                         from: muzzlePos,
                         angle: baseAngle + offset,
                         damage: 58 * tierMultiplier,
                         tier: tier,
-                        applyPrismaticChill: prismaticSynergy && isEvolvedTier3
+                        ricochetBounces: bounces,
+                        isPrismaticFusion: false
+                    )
+                }
+
+            case .prismaticAnnihilator:
+                SoundEngine.shared.play(.laserBeam)
+                triggerScreenShake(intensity: 3.5, duration: 0.15)
+                let beamCount = 1 + orbitalRing.turretExtraProjectiles
+                for s in 0..<beamCount {
+                    let offset = (CGFloat(s) - CGFloat(beamCount - 1) * 0.14)
+                    fireRefractingLaserBeam(
+                        from: muzzlePos,
+                        angle: baseAngle + offset,
+                        damage: 82 * tierMultiplier,
+                        tier: 3,
+                        ricochetBounces: 3,
+                        isPrismaticFusion: true
                     )
                 }
 
             case .cyanFrost:
-                for s in 0..<shotCount {
-                    let offset = (CGFloat(s) - CGFloat(shotCount - 1) * 0.5) * 0.22
+                let coneCount = 1 + orbitalRing.turretExtraProjectiles
+                for s in 0..<coneCount {
+                    let offset = (CGFloat(s) - CGFloat(coneCount - 1) * 0.5) * 0.22
                     fireFrostConePulse(from: muzzlePos, angle: baseAngle + offset, damage: 21 * tierMultiplier, tier: tier)
                 }
 
@@ -1447,30 +1520,25 @@ final class GameScene: SKScene {
         }
     }
 
-    private func firePiercingLaserBeam(from origin: CGPoint, angle: CGFloat, damage: CGFloat, tier: Int, applyPrismaticChill: Bool = false) {
-        let range: CGFloat = 370.0 + CGFloat(tier - 1) * 35.0
+    // MARK: - Refracting Laser Beam (Supports T2/T3 Ricochet & Prismatic Annihilator Fusion)
+    private func fireRefractingLaserBeam(
+        from origin: CGPoint,
+        angle: CGFloat,
+        damage: CGFloat,
+        tier: Int,
+        ricochetBounces: Int,
+        isPrismaticFusion: Bool
+    ) {
+        let range: CGFloat = isPrismaticFusion ? 430.0 : (370.0 + CGFloat(tier - 1) * 35.0)
         let endPoint = CGPoint(x: origin.x + cos(angle) * range, y: origin.y + sin(angle) * range)
+        let beamColor: SKColor = isPrismaticFusion ? GamePalette.frostIce : GamePalette.solarGold
 
-        let path = CGMutablePath()
-        path.move(to: origin)
-        path.addLine(to: endPoint)
-
-        let beam = SKShapeNode(path: path)
-        beam.strokeColor = applyPrismaticChill ? GamePalette.frostIce : GamePalette.solarGold
-        beam.lineWidth = (applyPrismaticChill ? 8.5 : 5.5) + CGFloat(tier - 1) * 1.4
-        beam.glowWidth = applyPrismaticChill ? 9.0 : 6.0
-        beam.zPosition = 25
-        worldLayer.addChild(beam)
-
-        let coreBeam = SKShapeNode(path: path)
-        coreBeam.strokeColor = .white
-        coreBeam.lineWidth = 2.2
-        coreBeam.zPosition = 26
-        worldLayer.addChild(coreBeam)
-
-        let fade = SKAction.sequence([SKAction.fadeOut(withDuration: 0.16), SKAction.removeFromParent()])
-        beam.run(fade)
-        coreBeam.run(fade)
+        renderLaserSegment(
+            from: origin,
+            to: endPoint,
+            color: beamColor,
+            width: (isPrismaticFusion ? 9.0 : 5.5) + CGFloat(tier - 1) * 1.4
+        )
 
         let dirX = cos(angle)
         let dirY = sin(angle)
@@ -1482,7 +1550,7 @@ final class GameScene: SKScene {
             if along >= 0 && along <= range {
                 let perp = abs(toProjX * (-dirY) + toProjY * dirX)
                 if perp <= enemyProj.collisionRadius + 12.0 {
-                    spawnImpactSparks(at: enemyProj.position, color: GamePalette.solarGold, count: 5)
+                    spawnImpactSparks(at: enemyProj.position, color: beamColor, count: 5)
                     enemyProj.lifeTimer = 0
                 }
             }
@@ -1503,6 +1571,7 @@ final class GameScene: SKScene {
             }
         }
 
+        var hitEnemies: [EnemyNode] = []
         for enemy in enemies where !enemy.isDead {
             let toEnemyX = enemy.position.x - origin.x
             let toEnemyY = enemy.position.y - origin.y
@@ -1510,24 +1579,82 @@ final class GameScene: SKScene {
             if along >= 0 && along <= range {
                 let perp = abs(toEnemyX * (-dirY) + toEnemyY * dirX)
                 if perp <= enemy.collisionRadius + 10.0 {
-                    if applyPrismaticChill {
-                        enemy.applyChill(duration: 2.6)
+                    hitEnemies.append(enemy)
+                    if isPrismaticFusion {
+                        enemy.applyChill(duration: 3.0)
                     }
-                    let effectiveDmg = applyPrismaticChill ? (damage * 1.25) : damage
+                    let effectiveDmg = (tier >= 3 || isPrismaticFusion) ? (damage * 1.25) : damage
                     let result = enemy.takeDamage(effectiveDmg, allowShatter: true)
-                    spawnImpactSparks(at: enemy.position, color: applyPrismaticChill ? GamePalette.frostIce : GamePalette.solarGold, count: 5)
+                    spawnImpactSparks(at: enemy.position, color: beamColor, count: 5)
                     if result.shattered {
                         SoundEngine.shared.play(.shatterCrit)
-                        spawnFloatingTag(applyPrismaticChill ? "PRISMATIC SHATTER!" : "SHATTER CRIT!", at: convert(enemy.position, from: worldLayer), color: GamePalette.solarGold)
+                        spawnFloatingTag(isPrismaticFusion ? "PRISMATIC SHATTER!" : "SHATTER CRIT!", at: convert(enemy.position, from: worldLayer), color: beamColor)
                     }
                 }
             }
         }
+
+        // Laser Ricochet Refraction (T2 = 1 bounce, T3 = 2 bounces, Prismatic Annihilator = 3 bounces)
+        if ricochetBounces > 0, let primaryHit = hitEnemies.first {
+            var currentSource = primaryHit
+            var bounceDmg = damage * 0.72
+
+            for _ in 0..<ricochetBounces {
+                guard let nextTarget = enemies.first(where: { candidate in
+                    !candidate.isDead &&
+                    !hitEnemies.contains(where: { $0 === candidate }) &&
+                    hypot(candidate.position.x - currentSource.position.x, candidate.position.y - currentSource.position.y) <= 230.0
+                }) else { break }
+
+                hitEnemies.append(nextTarget)
+                renderLaserSegment(
+                    from: currentSource.position,
+                    to: nextTarget.position,
+                    color: isPrismaticFusion ? GamePalette.solarGold : GamePalette.cyanElectric,
+                    width: 4.2
+                )
+
+                if isPrismaticFusion {
+                    nextTarget.applyChill(duration: 2.6)
+                }
+                let bounceResult = nextTarget.takeDamage(bounceDmg, allowShatter: true)
+                spawnImpactSparks(at: nextTarget.position, color: beamColor, count: 6)
+                if bounceResult.shattered {
+                    SoundEngine.shared.play(.shatterCrit)
+                }
+
+                currentSource = nextTarget
+                bounceDmg *= 0.85
+            }
+        }
     }
 
-    // MARK: - Cryo Flamethrower Cone
+    private func renderLaserSegment(from start: CGPoint, to end: CGPoint, color: SKColor, width: CGFloat) {
+        let path = CGMutablePath()
+        path.move(to: start)
+        path.addLine(to: end)
+
+        let beam = SKShapeNode(path: path)
+        beam.strokeColor = color
+        beam.lineWidth = width
+        beam.glowWidth = width * 0.9
+        beam.zPosition = 25
+        worldLayer.addChild(beam)
+
+        let coreBeam = SKShapeNode(path: path)
+        coreBeam.strokeColor = .white
+        coreBeam.lineWidth = max(1.6, width * 0.32)
+        coreBeam.zPosition = 26
+        worldLayer.addChild(coreBeam)
+
+        let fade = SKAction.sequence([SKAction.fadeOut(withDuration: 0.16), SKAction.removeFromParent()])
+        beam.run(fade)
+        coreBeam.run(fade)
+    }
+
+    // MARK: - Cryo Flamethrower Cone (T2 Ice Shards & T3 Absolute Zero AoE)
     private func fireFrostConePulse(from origin: CGPoint, angle: CGFloat, damage: CGFloat, tier: Int) {
-        let coneRange: CGFloat = 215.0 + CGFloat(tier - 1) * 28.0
+        let coneRange: CGFloat = 215.0 + CGFloat(tier - 1) * 32.0
         let halfConeAngle: CGFloat = 0.44 + CGFloat(tier - 1) * 0.04
 
         let wedgePath = CGMutablePath()
@@ -1552,6 +1679,25 @@ final class GameScene: SKScene {
             ]),
             SKAction.removeFromParent()
         ]))
+
+        // T2+: Meluncurkan 3 pecahan es tajam ke depan
+        if tier >= 2 {
+            for s in -1...1 {
+                let shardAngle = angle + CGFloat(s) * 0.16
+                let shard = ProjectileNode(
+                    position: origin,
+                    velocity: CGVector(dx: cos(shardAngle) * 480.0, dy: sin(shardAngle) * 480.0),
+                    damage: damage * 0.65,
+                    fromPlayer: true,
+                    color: GamePalette.frostIce,
+                    radius: 4.0,
+                    pierceCount: 1
+                )
+                shard.zPosition = 21
+                projectiles.append(shard)
+                worldLayer.addChild(shard)
+            }
+        }
 
         let particleCount = 12 + tier * 3
         for _ in 0..<particleCount {
@@ -1581,7 +1727,7 @@ final class GameScene: SKScene {
             ]))
         }
 
-        let chillDuration = 2.6 + Double(tier - 1) * 0.6
+        let chillDuration = 2.6 + Double(tier - 1) * 0.7
         for enemy in enemies where !enemy.isDead {
             let dx = enemy.position.x - origin.x
             let dy = enemy.position.y - origin.y
@@ -1591,8 +1737,18 @@ final class GameScene: SKScene {
                 let diff = atan2(sin(enemyAngle - angle), cos(enemyAngle - angle))
                 if abs(diff) <= halfConeAngle {
                     enemy.applyChill(duration: chillDuration)
-                    _ = enemy.takeDamage(damage, allowShatter: false)
+                    _ = enemy.takeDamage(damage, allowShatter: tier >= 3)
                     spawnImpactSparks(at: enemy.position, color: GamePalette.frostIce, count: 3)
+
+                    // T3 Absolute Zero: Memicu ledakan gelombang beku AoE di sekitar target
+                    if tier >= 3 {
+                        for nearby in enemies where !nearby.isDead && nearby !== enemy {
+                            if hypot(nearby.position.x - enemy.position.x, nearby.position.y - enemy.position.y) <= 85.0 {
+                                nearby.applyChill(duration: 2.2)
+                                _ = nearby.takeDamage(damage * 0.45, allowShatter: false)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1658,7 +1814,8 @@ final class GameScene: SKScene {
                 let distFromCenter = hypot(proj.position.x - arenaCenter.x, proj.position.y - arenaCenter.y)
                 if distFromCenter <= orbitalRing.ringRadius + 26.0 && distFromCenter >= orbitalRing.ringRadius - 14.0 {
                     let incomingAngle = atan2(proj.position.y - arenaCenter.y, proj.position.x - arenaCenter.x)
-                    if orbitalRing.isAngleProtectedByShield(incomingAngle) {
+                    let shieldInfo = orbitalRing.shieldProtectionInfo(for: incomingAngle)
+                    if shieldInfo.protected {
                         let targetPos = enemies.first(where: { !$0.isDead })?.position ?? CGPoint(
                             x: arenaCenter.x + cos(incomingAngle) * 450,
                             y: arenaCenter.y + sin(incomingAngle) * 450
@@ -1673,7 +1830,7 @@ final class GameScene: SKScene {
                         lightHaptic.impactOccurred()
                         spawnFloatingTag("PARRY! +7%", at: convert(proj.position, from: worldLayer), color: GamePalette.cyanElectric)
 
-                        if orbitalRing.hasBastionCounterSynergy {
+                        if shieldInfo.isBastionCannon {
                             triggerBastionCounterVolley(fromWorldAngle: incomingAngle)
                         }
                     }
@@ -1751,7 +1908,8 @@ final class GameScene: SKScene {
             let distFromCenter = hypot(enemy.position.x - arenaCenter.x, enemy.position.y - arenaCenter.y)
             if distFromCenter <= orbitalRing.ringRadius + enemy.collisionRadius {
                 let approachAngle = atan2(enemy.position.y - arenaCenter.y, enemy.position.x - arenaCenter.x)
-                if orbitalRing.isAngleProtectedByShield(approachAngle) && enemy.type != .boss {
+                let shieldInfo = orbitalRing.shieldProtectionInfo(for: approachAngle)
+                if shieldInfo.protected && enemy.type != .boss {
                     enemy.position.x += cos(approachAngle) * 65.0
                     enemy.position.y += sin(approachAngle) * 65.0
                     _ = enemy.takeDamage(16, allowShatter: true)
@@ -1859,6 +2017,7 @@ final class GameScene: SKScene {
             if vampiricHealPerLevel > 0 {
                 coreHP = min(maxCoreHP, coreHP + vampiricHealPerLevel)
                 hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+                updateStarMissionHUD()
             }
         }
         expFillBar.xScale = max(0.05, CGFloat(currentEXP) / CGFloat(expToNextLevel))
@@ -1871,6 +2030,7 @@ final class GameScene: SKScene {
     private func applyCoreDamage(_ dmg: Int) {
         coreHP = max(0, coreHP - dmg)
         hpLabel.text = "♥ \(coreHP)/\(maxCoreHP)"
+        updateStarMissionHUD()
         SoundEngine.shared.play(.coreHit)
         triggerScreenShake(intensity: 6.5, duration: 0.22)
         heavyHaptic.impactOccurred()
@@ -1970,45 +2130,69 @@ final class GameScene: SKScene {
 
         let dim = SKShapeNode(rectOf: size)
         dim.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-        dim.fillColor = SKColor.black.withAlphaComponent(0.84)
+        dim.fillColor = SKColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.88)
         dim.strokeColor = .clear
         container.addChild(dim)
 
-        let card = SKShapeNode(rectOf: CGSize(width: size.width - 48, height: 300), cornerRadius: 20)
+        let card = SKShapeNode(rectOf: CGSize(width: size.width - 44, height: 356), cornerRadius: 14)
         card.position = CGPoint(x: size.width * 0.5, y: size.height * 0.52)
-        card.fillColor = GamePalette.cardSurface
+        card.fillColor = GamePalette.panelElevated
         card.strokeColor = victory ? GamePalette.solarGold : GamePalette.crimsonAlert
-        card.lineWidth = 2.5
+        card.lineWidth = 2.0
         container.addChild(card)
+
+        let missionSub = SKLabelNode(fontNamed: "Menlo-Bold")
+        missionSub.text = "SECTOR TELEMETRY // \(selectedStage.title.uppercased())"
+        missionSub.fontSize = 10
+        missionSub.fontColor = GamePalette.cyanElectric
+        missionSub.position = CGPoint(x: 0, y: 144)
+        card.addChild(missionSub)
 
         let header = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         header.text = victory ? "BASTION SECURED" : "PRISMA CORE SHATTERED"
         header.fontSize = 21
         header.fontColor = victory ? GamePalette.solarGold : GamePalette.crimsonAlert
-        header.position = CGPoint(x: 0, y: 88)
+        header.position = CGPoint(x: 0, y: 116)
         card.addChild(header)
 
         let stars = hpPercent >= 80 ? 3 : (hpPercent >= 45 ? 2 : 1)
-        let starText = victory ? String(repeating: "★ ", count: stars) : "WAVE \(currentWave) / \(totalWaves)"
-        let sub = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        let starText = victory ? String(repeating: "★ ", count: stars) + String(repeating: "☆ ", count: 3 - stars) : "WAVE \(currentWave) / \(totalWaves)"
+        let sub = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         sub.text = starText
-        sub.fontSize = 24
-        sub.fontColor = GamePalette.cyanElectric
-        sub.position = CGPoint(x: 0, y: 42)
+        sub.fontSize = 26
+        sub.fontColor = victory ? GamePalette.solarGold : GamePalette.cyanElectric
+        sub.position = CGPoint(x: 0, y: 74)
         card.addChild(sub)
 
-        let statLine = SKLabelNode(fontNamed: "AvenirNext-Medium")
-        statLine.text = "SCORE: \(score)  •  SLAIN: \(defeatCount)  •  +◈\(earnedShards) SHARDS"
-        statLine.fontSize = 12
+        // Rincian Syarat Misi Bintang 1 / 2 / 3
+        let criteriaLines: [(text: String, met: Bool)] = [
+            ("★   Complete All 15 Waves", victory),
+            ("★★  Core Integrity ≥ 45% (Yours: \(hpPercent)%)", victory && hpPercent >= 45),
+            ("★★★ Core Integrity ≥ 80% (Yours: \(hpPercent)%)", victory && hpPercent >= 80)
+        ]
+
+        for (idx, item) in criteriaLines.enumerated() {
+            let line = SKLabelNode(fontNamed: "Menlo-Bold")
+            line.text = (item.met ? "[✓] " : "[ ] ") + item.text
+            line.fontSize = 10.5
+            line.fontColor = item.met ? GamePalette.emeraldPassive : SKColor(white: 0.62, alpha: 1.0)
+            line.horizontalAlignmentMode = .left
+            line.position = CGPoint(x: -(size.width - 44) * 0.5 + 24, y: 34 - CGFloat(idx) * 20)
+            card.addChild(line)
+        }
+
+        let statLine = SKLabelNode(fontNamed: "Menlo-Bold")
+        statLine.text = "SCORE: \(score) • SLAIN: \(defeatCount) • +◈\(earnedShards) SHARDS"
+        statLine.fontSize = 10.5
         statLine.fontColor = .white
-        statLine.position = CGPoint(x: 0, y: -12)
+        statLine.position = CGPoint(x: 0, y: -56)
         card.addChild(statLine)
 
-        let tapHint = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        tapHint.text = "TAP ANYWHERE TO RETURN TO MENU"
-        tapHint.fontSize = 12.5
+        let tapHint = SKLabelNode(fontNamed: "Menlo-Bold")
+        tapHint.text = "[ TAP ANYWHERE TO RETURN TO BASE ]"
+        tapHint.fontSize = 11.5
         tapHint.fontColor = GamePalette.cyanElectric
-        tapHint.position = CGPoint(x: 0, y: -90)
+        tapHint.position = CGPoint(x: 0, y: -128)
         card.addChild(tapHint)
 
         endSummaryOverlay = container
