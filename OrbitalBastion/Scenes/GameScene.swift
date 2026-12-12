@@ -134,26 +134,71 @@ final class GameScene: SKScene {
         presentPauseMenu()
     }
 
+    // MARK: - Upgraded Tactical Radar Arena Backdrop
     private func buildArenaBackdrop() {
+        // Fine Tactical Coordinate Grid
+        let gridStep: CGFloat = 64.0
+        let gridPath = CGMutablePath()
+        for idx in -6...6 {
+            let offset = CGFloat(idx) * gridStep
+            gridPath.move(to: CGPoint(x: arenaCenter.x + offset, y: arenaCenter.y - 520))
+            gridPath.addLine(to: CGPoint(x: arenaCenter.x + offset, y: arenaCenter.y + 520))
+            gridPath.move(to: CGPoint(x: arenaCenter.x - 420, y: arenaCenter.y + offset))
+            gridPath.addLine(to: CGPoint(x: arenaCenter.x + 420, y: arenaCenter.y + offset))
+        }
+        let gridNode = SKShapeNode(path: gridPath)
+        gridNode.strokeColor = GamePalette.radarLine.withAlphaComponent(0.18)
+        gridNode.lineWidth = 0.9
+        worldLayer.addChild(gridNode)
+
+        // Concentric Range Perimeter Rings
         let radii: [CGFloat] = [112, 200, 290, 385, 480]
         for r in radii {
             let circle = SKShapeNode(circleOfRadius: r)
             circle.position = arenaCenter
-            circle.strokeColor = GamePalette.radarLine
-            circle.lineWidth = (r == 112) ? 1.8 : 1.1
+            circle.strokeColor = (r == 290) ? selectedStage.accentColor.withAlphaComponent(0.32) : GamePalette.radarLine
+            circle.lineWidth = (r == 112 || r == 290) ? 1.6 : 1.0
             circle.fillColor = .clear
             worldLayer.addChild(circle)
         }
 
+        // Degree Tick Marks on Perimeter Ring (Radius 290)
+        let perimTicks = CGMutablePath()
+        for t in 0..<36 {
+            let a = CGFloat(t) * (.pi / 18.0)
+            let innerR: CGFloat = (t % 3 == 0) ? 282.0 : 286.0
+            let outerR: CGFloat = 294.0
+            perimTicks.move(to: CGPoint(x: arenaCenter.x + cos(a) * innerR, y: arenaCenter.y + sin(a) * innerR))
+            perimTicks.addLine(to: CGPoint(x: arenaCenter.x + cos(a) * outerR, y: arenaCenter.y + sin(a) * outerR))
+        }
+        let tickNode = SKShapeNode(path: perimTicks)
+        tickNode.strokeColor = selectedStage.accentColor.withAlphaComponent(0.36)
+        tickNode.lineWidth = 1.1
+        worldLayer.addChild(tickNode)
+
+        // 8-Sector Radial Bearings + Cardinal Compass Labels (N/E/S/W)
+        let cardinals = ["E // 090°", "NE", "N // 000°", "NW", "W // 270°", "SW", "S // 180°", "SE"]
         for i in 0..<8 {
             let angle = CGFloat(i) * (.pi / 4.0)
             let path = CGMutablePath()
-            path.move(to: CGPoint(x: arenaCenter.x + cos(angle) * 115, y: arenaCenter.y + sin(angle) * 115))
+            path.move(to: CGPoint(x: arenaCenter.x + cos(angle) * 118, y: arenaCenter.y + sin(angle) * 118))
             path.addLine(to: CGPoint(x: arenaCenter.x + cos(angle) * 520, y: arenaCenter.y + sin(angle) * 520))
             let lane = SKShapeNode(path: path)
-            lane.strokeColor = GamePalette.radarLine.withAlphaComponent(0.30)
+            lane.strokeColor = GamePalette.radarLine.withAlphaComponent(0.28)
             lane.lineWidth = 1.0
             worldLayer.addChild(lane)
+
+            if i % 2 == 0 {
+                let bearing = SKLabelNode(fontNamed: "Menlo-Bold")
+                bearing.text = cardinals[i]
+                bearing.fontSize = 9.0
+                bearing.fontColor = GamePalette.cyanElectric.withAlphaComponent(0.38)
+                bearing.position = CGPoint(
+                    x: arenaCenter.x + cos(angle) * 265.0,
+                    y: arenaCenter.y + sin(angle) * 265.0
+                )
+                worldLayer.addChild(bearing)
+            }
         }
     }
 
@@ -184,14 +229,14 @@ final class GameScene: SKScene {
         let safeTop = max(view?.safeAreaInsets.top ?? 58.0, 58.0)
         let hudY = size.height - safeTop - 26.0
 
-        let pauseBtnSize: CGFloat = 44.0
+        let pauseBtnSize: CGFloat = 46.0
         let capsuleWidth = size.width - 36.0 - pauseBtnSize
         let capsuleCenterX = 14.0 + capsuleWidth * 0.5
 
-        let hudBg = SKShapeNode(rectOf: CGSize(width: capsuleWidth, height: 52), cornerRadius: 12)
+        let hudBg = SKShapeNode(rectOf: CGSize(width: capsuleWidth, height: 52), cornerRadius: 10)
         hudBg.position = CGPoint(x: capsuleCenterX, y: hudY)
         hudBg.fillColor = GamePalette.panelElevated
-        hudBg.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.45)
+        hudBg.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.50)
         hudBg.lineWidth = 1.4
         hudBg.zPosition = 50
         addChild(hudBg)
@@ -206,8 +251,8 @@ final class GameScene: SKScene {
         addChild(hpLabel)
 
         starMissionHUDLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-        starMissionHUDLabel.text = "★★★ ≥80% HP"
-        starMissionHUDLabel.fontSize = 8.8
+        starMissionHUDLabel.text = "★★★ 100% HP (3★ PACE)"
+        starMissionHUDLabel.fontSize = 8.4
         starMissionHUDLabel.fontColor = GamePalette.solarGold
         starMissionHUDLabel.horizontalAlignmentMode = .left
         starMissionHUDLabel.position = CGPoint(x: 24, y: hudY - 11)
@@ -218,19 +263,19 @@ final class GameScene: SKScene {
         waveLabel.text = "WAVE 01 / 15"
         waveLabel.fontSize = 12.5
         waveLabel.fontColor = .white
-        waveLabel.position = CGPoint(x: capsuleCenterX + 8, y: hudY + 4)
+        waveLabel.position = CGPoint(x: capsuleCenterX + 12, y: hudY + 4)
         waveLabel.zPosition = 55
         addChild(waveLabel)
 
-        let waveBarWidth: CGFloat = 84.0
-        let waveBarBg = SKShapeNode(rectOf: CGSize(width: waveBarWidth, height: 5.5), cornerRadius: 2.75)
-        waveBarBg.position = CGPoint(x: capsuleCenterX + 8, y: hudY - 9)
+        let waveBarWidth: CGFloat = 82.0
+        let waveBarBg = SKShapeNode(rectOf: CGSize(width: waveBarWidth, height: 5.5), cornerRadius: 2.0)
+        waveBarBg.position = CGPoint(x: capsuleCenterX + 12, y: hudY - 9)
         waveBarBg.fillColor = GamePalette.ringMetal
         waveBarBg.strokeColor = .clear
         waveBarBg.zPosition = 55
         addChild(waveBarBg)
 
-        waveProgressFill = SKShapeNode(rectOf: CGSize(width: waveBarWidth, height: 5.5), cornerRadius: 2.75)
+        waveProgressFill = SKShapeNode(rectOf: CGSize(width: waveBarWidth, height: 5.5), cornerRadius: 2.0)
         waveProgressFill.position = waveBarBg.position
         waveProgressFill.fillColor = GamePalette.solarGold
         waveProgressFill.strokeColor = .clear
@@ -248,14 +293,14 @@ final class GameScene: SKScene {
         levelLabel.zPosition = 55
         addChild(levelLabel)
 
-        let barBg = SKShapeNode(rectOf: CGSize(width: 56, height: 5.5), cornerRadius: 2.75)
-        barBg.position = CGPoint(x: rightEdge - 28, y: hudY - 9)
+        let barBg = SKShapeNode(rectOf: CGSize(width: 54, height: 5.5), cornerRadius: 2.0)
+        barBg.position = CGPoint(x: rightEdge - 27, y: hudY - 9)
         barBg.fillColor = GamePalette.ringMetal
         barBg.strokeColor = .clear
         barBg.zPosition = 55
         addChild(barBg)
 
-        expFillBar = SKShapeNode(rectOf: CGSize(width: 56, height: 5.5), cornerRadius: 2.75)
+        expFillBar = SKShapeNode(rectOf: CGSize(width: 54, height: 5.5), cornerRadius: 2.0)
         expFillBar.position = barBg.position
         expFillBar.fillColor = GamePalette.cyanElectric
         expFillBar.strokeColor = .clear
@@ -265,13 +310,13 @@ final class GameScene: SKScene {
 
         synergyStatusLabel = SKLabelNode(fontNamed: "Menlo-Bold")
         synergyStatusLabel.text = ""
-        synergyStatusLabel.fontSize = 10.0
+        synergyStatusLabel.fontSize = 9.8
         synergyStatusLabel.fontColor = GamePalette.solarGold
         synergyStatusLabel.position = CGPoint(x: size.width * 0.5, y: hudY - 40)
         synergyStatusLabel.zPosition = 55
         addChild(synergyStatusLabel)
 
-        pauseButton = SKShapeNode(rectOf: CGSize(width: pauseBtnSize, height: 52), cornerRadius: 12)
+        pauseButton = SKShapeNode(rectOf: CGSize(width: pauseBtnSize, height: 52), cornerRadius: 10)
         pauseButton.position = CGPoint(x: size.width - 14.0 - pauseBtnSize * 0.5, y: hudY)
         pauseButton.fillColor = GamePalette.panelElevated
         pauseButton.strokeColor = GamePalette.solarGold.withAlphaComponent(0.75)
@@ -280,7 +325,7 @@ final class GameScene: SKScene {
         addChild(pauseButton)
 
         for offset in [-4.5, 4.5] {
-            let bar = SKShapeNode(rectOf: CGSize(width: 3.5, height: 15), cornerRadius: 1.5)
+            let bar = SKShapeNode(rectOf: CGSize(width: 3.5, height: 15), cornerRadius: 1.0)
             bar.position = CGPoint(x: offset, y: 0)
             bar.fillColor = GamePalette.solarGold
             bar.strokeColor = .clear
@@ -315,30 +360,30 @@ final class GameScene: SKScene {
 
     private func buildBottomGestureGuide() {
         let bottomY: CGFloat = 92.0
-        let btnWidth: CGFloat = 244.0
+        let btnWidth: CGFloat = 252.0
         let btnHeight: CGFloat = 46.0
 
-        let guideText = SKLabelNode(fontNamed: "AvenirNext-Medium")
-        guideText.text = "◄ SWIPE RING TO AIM TURRETS & PARRY  •  TAP ORBS TO INTERCEPT ►"
-        guideText.fontSize = 10.0
-        guideText.fontColor = SKColor.lightGray.withAlphaComponent(0.78)
-        guideText.position = CGPoint(x: size.width * 0.5, y: bottomY + 44)
+        let guideText = SKLabelNode(fontNamed: "Menlo-Bold")
+        guideText.text = "◄ SWIPE RING TO ROTATE  •  TAP ORBS TO INTERCEPT ►"
+        guideText.fontSize = 9.2
+        guideText.fontColor = SKColor.lightGray.withAlphaComponent(0.80)
+        guideText.position = CGPoint(x: size.width * 0.5, y: bottomY + 42)
         guideText.zPosition = 40
         addChild(guideText)
 
-        pulseButton = SKShapeNode(rectOf: CGSize(width: btnWidth, height: btnHeight), cornerRadius: 12)
+        pulseButton = SKShapeNode(rectOf: CGSize(width: btnWidth, height: btnHeight), cornerRadius: 10)
         pulseButton.name = "pulse_button"
         pulseButton.position = CGPoint(x: size.width * 0.5, y: bottomY)
         pulseButton.fillColor = GamePalette.panelElevated
         pulseButton.strokeColor = GamePalette.ringMetal
-        pulseButton.lineWidth = 1.8
+        pulseButton.lineWidth = 1.6
         pulseButton.zPosition = 50
         addChild(pulseButton)
 
         let innerWidth = btnWidth - 8.0
         let innerHeight = btnHeight - 8.0
         let fillRect = CGRect(x: 0, y: -innerHeight * 0.5, width: innerWidth, height: innerHeight)
-        pulseFillBar = SKShapeNode(rect: fillRect, cornerRadius: 8)
+        pulseFillBar = SKShapeNode(rect: fillRect, cornerRadius: 6)
         pulseFillBar.name = "pulse_button"
         pulseFillBar.position = CGPoint(x: (size.width * 0.5) - innerWidth * 0.5, y: bottomY)
         pulseFillBar.fillColor = GamePalette.solarGold.withAlphaComponent(0.28)
@@ -379,7 +424,7 @@ final class GameScene: SKScene {
         let pct = Int(pulseCharge)
         if pulseCharge >= 100.0 {
             pulseButton.strokeColor = GamePalette.cyanElectric
-            pulseButton.glowWidth = 2.5
+            pulseButton.glowWidth = 2.0
             pulseFillBar.fillColor = GamePalette.cyanElectric.withAlphaComponent(0.36)
             pulseLabel.text = "⚡ OVERDRIVE PULSE [100%]"
             pulseLabel.fontColor = .white
@@ -418,7 +463,6 @@ final class GameScene: SKScene {
         halo.fillColor = orbColor.withAlphaComponent(0.24)
         halo.strokeColor = orbColor
         halo.lineWidth = isMajor ? 1.8 : 1.2
-        halo.glowWidth = isMajor ? 3.5 : 1.5
         halo.run(SKAction.repeatForever(SKAction.sequence([
             SKAction.scale(to: 1.25, duration: 0.35),
             SKAction.scale(to: 0.88, duration: 0.35)
@@ -542,22 +586,21 @@ final class GameScene: SKScene {
         aura.fillColor = GamePalette.epicAmethyst.withAlphaComponent(0.28)
         aura.strokeColor = GamePalette.solarGold
         aura.lineWidth = 2.0
-        aura.glowWidth = 5.0
         aura.run(SKAction.repeatForever(SKAction.sequence([
             SKAction.scale(to: 1.25, duration: 0.4),
             SKAction.scale(to: 0.92, duration: 0.4)
         ])))
         chest.addChild(aura)
 
-        let box = SKShapeNode(rectOf: CGSize(width: 26, height: 22), cornerRadius: 6)
+        let box = SKShapeNode(rectOf: CGSize(width: 26, height: 22), cornerRadius: 5)
         box.fillColor = GamePalette.solarGold
         box.strokeColor = .white
         box.lineWidth = 2.0
         chest.addChild(box)
 
-        let tag = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        let tag = SKLabelNode(fontNamed: "Menlo-Bold")
         tag.text = "BOSS RELIC!"
-        tag.fontSize = 10
+        tag.fontSize = 9.5
         tag.fontColor = GamePalette.solarGold
         tag.position = CGPoint(x: 0, y: 24)
         chest.addChild(tag)
@@ -602,11 +645,10 @@ final class GameScene: SKScene {
         drone.position = startPos
         drone.zPosition = 19
 
-        let hull = SKShapeNode(rectOf: CGSize(width: 28, height: 18), cornerRadius: 6)
+        let hull = SKShapeNode(rectOf: CGSize(width: 28, height: 18), cornerRadius: 5)
         hull.fillColor = GamePalette.solarGold
         hull.strokeColor = .white
         hull.lineWidth = 1.6
-        hull.glowWidth = 3.5
         drone.addChild(hull)
 
         let beacon = SKShapeNode(circleOfRadius: 5)
@@ -760,7 +802,6 @@ final class GameScene: SKScene {
         let ray = SKShapeNode(path: path)
         ray.strokeColor = GamePalette.cyanElectric
         ray.lineWidth = 3.2
-        ray.glowWidth = 4.0
         ray.zPosition = 26
         worldLayer.addChild(ray)
         ray.run(SKAction.sequence([SKAction.fadeOut(withDuration: 0.12), SKAction.removeFromParent()]))
@@ -879,7 +920,6 @@ final class GameScene: SKScene {
         nova.position = arenaCenter
         nova.strokeColor = GamePalette.frostIce
         nova.lineWidth = 4.0
-        nova.glowWidth = 4.0
         nova.fillColor = GamePalette.frostIce.withAlphaComponent(0.12)
         nova.zPosition = 18
         worldLayer.addChild(nova)
@@ -905,7 +945,7 @@ final class GameScene: SKScene {
         spawnFloatingTag("FROST NOVA!", at: CGPoint(x: arenaCenter.x, y: arenaCenter.y + 135), color: GamePalette.frostIce)
     }
 
-    // MARK: - Roguelike Draft Presentation (Clear Weapon Evolution & 2-to-1 Fusion Merge)
+    // MARK: - Roguelike Draft Presentation
     private func buildEligibleCardPool() -> [UpgradeCard] {
         return UpgradeCatalog.allCards.filter { card in
             if (card.id == "turret_overclock" || card.id == "turret_caliber" || card.id == "turret_multishot") && !orbitalRing.hasAnyTurret {
@@ -1392,7 +1432,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Ring Turret Combat (Distinct Evolutions T1/T2/T3 & Fused Weapons)
     private func updateRingTurretsCombat(dt: TimeInterval) {
         for i in orbitalRing.sockets.indices {
             guard let type = orbitalRing.sockets[i].attachment, type.isTurretCapable else { continue }
@@ -1410,7 +1449,6 @@ final class GameScene: SKScene {
                 let bulletColor: SKColor = (tier >= 3 || isBastion) ? GamePalette.solarGold : .orange
                 spawnMuzzleFlash(at: muzzlePos, color: bulletColor, radius: 6.5)
 
-                // T1 = 1 peluru, T2 = 2 peluru (pierce 1), T3 / Bastion = 3 peluru (ricochet 1)
                 let baseVolley = isBastion ? 3 : tier
                 let totalShots = baseVolley + orbitalRing.turretExtraProjectiles
                 let pierce = (tier >= 2 || isBastion) ? 1 : 0
@@ -1439,7 +1477,6 @@ final class GameScene: SKScene {
             case .goldenLaser:
                 SoundEngine.shared.play(.laserBeam)
                 triggerScreenShake(intensity: 2.5, duration: 0.12)
-                // T1 = 0 ricochet, T2 = 1 ricochet, T3 = 2 ricochets
                 let bounces = max(0, tier - 1)
                 let beamCount = 1 + orbitalRing.turretExtraProjectiles
                 for s in 0..<beamCount {
@@ -1520,7 +1557,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Refracting Laser Beam (Supports T2/T3 Ricochet & Prismatic Annihilator Fusion)
     private func fireRefractingLaserBeam(
         from origin: CGPoint,
         angle: CGFloat,
@@ -1594,7 +1630,6 @@ final class GameScene: SKScene {
             }
         }
 
-        // Laser Ricochet Refraction (T2 = 1 bounce, T3 = 2 bounces, Prismatic Annihilator = 3 bounces)
         if ricochetBounces > 0, let primaryHit = hitEnemies.first {
             var currentSource = primaryHit
             var bounceDmg = damage * 0.72
@@ -1637,7 +1672,6 @@ final class GameScene: SKScene {
         let beam = SKShapeNode(path: path)
         beam.strokeColor = color
         beam.lineWidth = width
-        beam.glowWidth = width * 0.9
         beam.zPosition = 25
         worldLayer.addChild(beam)
 
@@ -1652,7 +1686,6 @@ final class GameScene: SKScene {
         coreBeam.run(fade)
     }
 
-    // MARK: - Cryo Flamethrower Cone (T2 Ice Shards & T3 Absolute Zero AoE)
     private func fireFrostConePulse(from origin: CGPoint, angle: CGFloat, damage: CGFloat, tier: Int) {
         let coneRange: CGFloat = 215.0 + CGFloat(tier - 1) * 32.0
         let halfConeAngle: CGFloat = 0.44 + CGFloat(tier - 1) * 0.04
@@ -1680,7 +1713,6 @@ final class GameScene: SKScene {
             SKAction.removeFromParent()
         ]))
 
-        // T2+: Meluncurkan 3 pecahan es tajam ke depan
         if tier >= 2 {
             for s in -1...1 {
                 let shardAngle = angle + CGFloat(s) * 0.16
@@ -1740,7 +1772,6 @@ final class GameScene: SKScene {
                     _ = enemy.takeDamage(damage, allowShatter: tier >= 3)
                     spawnImpactSparks(at: enemy.position, color: GamePalette.frostIce, count: 3)
 
-                    // T3 Absolute Zero: Memicu ledakan gelombang beku AoE di sekitar target
                     if tier >= 3 {
                         for nearby in enemies where !nearby.isDead && nearby !== enemy {
                             if hypot(nearby.position.x - enemy.position.x, nearby.position.y - enemy.position.y) <= 85.0 {
@@ -2044,7 +2075,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Juice & VFX Helpers
     private func triggerScreenShake(intensity: CGFloat, duration: TimeInterval) {
         let basePos = CGPoint(
             x: arenaCenter.x * (1.0 - worldZoomScale),
@@ -2134,7 +2164,7 @@ final class GameScene: SKScene {
         dim.strokeColor = .clear
         container.addChild(dim)
 
-        let card = SKShapeNode(rectOf: CGSize(width: size.width - 44, height: 356), cornerRadius: 14)
+        let card = SKShapeNode(rectOf: CGSize(width: size.width - 44, height: 356), cornerRadius: 12)
         card.position = CGPoint(x: size.width * 0.5, y: size.height * 0.52)
         card.fillColor = GamePalette.panelElevated
         card.strokeColor = victory ? GamePalette.solarGold : GamePalette.crimsonAlert
@@ -2164,7 +2194,6 @@ final class GameScene: SKScene {
         sub.position = CGPoint(x: 0, y: 74)
         card.addChild(sub)
 
-        // Rincian Syarat Misi Bintang 1 / 2 / 3
         let criteriaLines: [(text: String, met: Bool)] = [
             ("★   Complete All 15 Waves", victory),
             ("★★  Core Integrity ≥ 45% (Yours: \(hpPercent)%)", victory && hpPercent >= 45),

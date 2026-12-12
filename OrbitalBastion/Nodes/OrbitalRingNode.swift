@@ -75,23 +75,35 @@ final class OrbitalRingNode: SKNode {
         addChild(ringBody)
 
         let innerTrack = SKShapeNode(circleOfRadius: ringRadius - 5.0)
-        innerTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.32)
+        innerTrack.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.36)
         innerTrack.lineWidth = 1.2
         innerTrack.fillColor = .clear
         addChild(innerTrack)
 
+        // Tactical 24-Segment Calibration Ticks on Ring
+        let tickPath = CGMutablePath()
+        for t in 0..<24 {
+            let a = CGFloat(t) * (.pi / 12.0)
+            let innerR = ringRadius - 3.0
+            let outerR = (t % 4 == 0) ? (ringRadius + 3.5) : (ringRadius + 1.5)
+            tickPath.move(to: CGPoint(x: cos(a) * innerR, y: sin(a) * innerR))
+            tickPath.addLine(to: CGPoint(x: cos(a) * outerR, y: sin(a) * outerR))
+        }
+        let ticks = SKShapeNode(path: tickPath)
+        ticks.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.28)
+        ticks.lineWidth = 1.0
+        addChild(ticks)
+
         synergyHaloRing.path = trackPath
         synergyHaloRing.strokeColor = GamePalette.solarGold
-        synergyHaloRing.lineWidth = 14.0
-        synergyHaloRing.glowWidth = 8.0
+        synergyHaloRing.lineWidth = 12.0
         synergyHaloRing.alpha = 0.0
         synergyHaloRing.zPosition = -1
         addChild(synergyHaloRing)
 
         shieldFlashRing.path = trackPath
         shieldFlashRing.strokeColor = GamePalette.cyanElectric
-        shieldFlashRing.lineWidth = 12.0
-        shieldFlashRing.glowWidth = 6.0
+        shieldFlashRing.lineWidth = 10.0
         shieldFlashRing.alpha = 0.0
         addChild(shieldFlashRing)
     }
@@ -103,7 +115,7 @@ final class OrbitalRingNode: SKNode {
             let mountDot = SKShapeNode(circleOfRadius: 5.5)
             mountDot.position = CGPoint(x: cos(angle) * ringRadius, y: sin(angle) * ringRadius)
             mountDot.fillColor = GamePalette.cardSurface
-            mountDot.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.55)
+            mountDot.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.60)
             mountDot.lineWidth = 1.4
             addChild(mountDot)
 
@@ -112,10 +124,8 @@ final class OrbitalRingNode: SKNode {
     }
 
     // MARK: - Mounting, Upgrading & True 2-Into-1 Fusion Merge
-    /// Mengembalikan nama senjata Fusion baru jika baru saja terjadi penggabungan 2 senjata Tier 3 menjadi 1!
     @discardableResult
     func mountOrUpgrade(_ type: SocketAttachmentType) -> SocketAttachmentType? {
-        // 1. Jika ada modul tipe ini di bawah Tier 3, naikkan Tier-nya
         if let existingIdx = sockets.firstIndex(where: { $0.attachment == type && $0.tier < 3 }) {
             sockets[existingIdx].tier += 1
             rebuildSocketVisual(at: existingIdx)
@@ -126,7 +136,6 @@ final class OrbitalRingNode: SKNode {
             return nil
         }
 
-        // 2. Jika pasang modul baru, isi slot kosong pertama
         if let emptyIdx = sockets.firstIndex(where: { $0.attachment == nil }) {
             sockets[emptyIdx].attachment = type
             sockets[emptyIdx].tier = 1
@@ -136,7 +145,6 @@ final class OrbitalRingNode: SKNode {
             return nil
         }
 
-        // 3. Jika semua 6 slot penuh, upgrade modul lain yang belum Tier 3
         if let fallbackIdx = sockets.firstIndex(where: { $0.attachment != nil && $0.attachment?.isFusionWeapon == false && $0.tier < 3 }) {
             sockets[fallbackIdx].tier += 1
             rebuildSocketVisual(at: fallbackIdx)
@@ -146,9 +154,7 @@ final class OrbitalRingNode: SKNode {
         return nil
     }
 
-    /// Mengecek apakah 2 pasangan senjata sudah mencapai Tier 3, lalu meleburnya menjadi 1 senjata Fusion baru (mengosongkan 1 slot)
     private func checkAndExecuteFusionMerge() -> SocketAttachmentType? {
-        // Fusion 1: Solar Laser T3 + Cryo Frost T3 -> Prismatic Annihilator (1 slot)
         if let laserIdx = sockets.firstIndex(where: { $0.attachment == .goldenLaser && $0.tier >= 3 }),
            let frostIdx = sockets.firstIndex(where: { $0.attachment == .cyanFrost && $0.tier >= 3 }) {
             let keepIdx = min(laserIdx, frostIdx)
@@ -167,7 +173,6 @@ final class OrbitalRingNode: SKNode {
             return .prismaticAnnihilator
         }
 
-        // Fusion 2: Aegis Shield T3 + Rapid Gatling T3 -> Bastion Aegis Cannon (1 slot)
         if let shieldIdx = sockets.firstIndex(where: { $0.attachment == .deflectorShield && $0.tier >= 3 }),
            let gatlingIdx = sockets.firstIndex(where: { $0.attachment == .rapidGatling && $0.tier >= 3 }) {
             let keepIdx = min(shieldIdx, gatlingIdx)
@@ -201,8 +206,8 @@ final class OrbitalRingNode: SKNode {
             synergyHaloRing.strokeColor = hasPrismaticAnnihilator ? GamePalette.frostIce : GamePalette.solarGold
             if synergyHaloRing.action(forKey: "synergyPulse") == nil {
                 let pulse = SKAction.repeatForever(SKAction.sequence([
-                    SKAction.fadeAlpha(to: 0.42, duration: 0.65),
-                    SKAction.fadeAlpha(to: 0.14, duration: 0.65)
+                    SKAction.fadeAlpha(to: 0.36, duration: 0.65),
+                    SKAction.fadeAlpha(to: 0.12, duration: 0.65)
                 ]))
                 synergyHaloRing.run(pulse, withKey: "synergyPulse")
             }
@@ -232,7 +237,6 @@ final class OrbitalRingNode: SKNode {
         container.position = CGPoint(x: cos(angle) * ringRadius, y: sin(angle) * ringRadius)
         container.zRotation = angle
 
-        // 1. Jika modul memiliki komponen Shield (Aegis Shield atau Bastion Aegis Cannon)
         if type.isShieldCapable {
             let effectiveHalfArc = shieldArcHalfWidth + CGFloat(tier - 1) * 0.12 + (type == .bastionAegisCannon ? 0.10 : 0.0)
             let arcHeight = (ringRadius + 10.0) * effectiveHalfArc * 2.0
@@ -257,7 +261,6 @@ final class OrbitalRingNode: SKNode {
                 let outerArc = SKShapeNode(path: shieldPath)
                 outerArc.strokeColor = tier >= 3 ? GamePalette.solarGold : GamePalette.cyanElectric
                 outerArc.lineWidth = 5.2 + CGFloat(tier) * 1.2
-                outerArc.glowWidth = type.isFusionWeapon ? 8.0 : 5.0
                 outerArc.lineCap = .round
                 container.addChild(outerArc)
 
@@ -269,7 +272,6 @@ final class OrbitalRingNode: SKNode {
             }
         }
 
-        // 2. Jika modul memiliki komponen Turret (semua kecuali Aegis Shield murni)
         if type.isTurretCapable {
             let spriteAsset: SpriteAssetName
             switch type {
@@ -307,26 +309,24 @@ final class OrbitalRingNode: SKNode {
             }
         }
 
-        // Aura khusus senjata hasil Fusion
         if type.isFusionWeapon {
-            let fusionAura = SKShapeNode(circleOfRadius: 22)
+            let fusionAura = SKShapeNode(circleOfRadius: 21)
             fusionAura.fillColor = .clear
             fusionAura.strokeColor = type.accentColor
-            fusionAura.lineWidth = 1.8
-            fusionAura.glowWidth = 5.0
+            fusionAura.lineWidth = 1.6
             fusionAura.run(SKAction.repeatForever(SKAction.sequence([
-                SKAction.scale(to: 1.28, duration: 0.42),
-                SKAction.scale(to: 0.88, duration: 0.42)
+                SKAction.scale(to: 1.24, duration: 0.45),
+                SKAction.scale(to: 0.90, duration: 0.45)
             ])))
             container.addChild(fusionAura)
         }
 
         if tier > 1 || type.isFusionWeapon {
-            let tierBadge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-            tierBadge.text = type.isFusionWeapon ? "★FUSION" : "T\(tier)"
+            let tierBadge = SKLabelNode(fontNamed: "Menlo-Bold")
+            tierBadge.text = type.isFusionWeapon ? "★FUSED" : "T\(tier)"
             tierBadge.fontSize = type.isFusionWeapon ? 8.0 : 8.5
             tierBadge.fontColor = type.isFusionWeapon ? GamePalette.cyanElectric : GamePalette.solarGold
-            tierBadge.position = CGPoint(x: 0, y: -20)
+            tierBadge.position = CGPoint(x: 0, y: -21)
             tierBadge.zRotation = -angle
             container.addChild(tierBadge)
         }
@@ -410,7 +410,6 @@ final class OrbitalRingNode: SKNode {
         node.run(SKAction.sequence([kick, recover]))
     }
 
-    /// Mengembalikan true jika sudut dilindungi shield, serta apakah shield tersebut adalah Bastion Aegis Cannon
     func shieldProtectionInfo(for incomingWorldAngle: CGFloat) -> (protected: Bool, isBastionCannon: Bool) {
         for socket in sockets where socket.attachment?.isShieldCapable == true {
             let shieldWorldAngle = worldAngleForSocket(socket.index)
@@ -453,7 +452,6 @@ final class OrbitalRingNode: SKNode {
             saw.fillColor = GamePalette.crimsonAlert
             saw.strokeColor = .white
             saw.lineWidth = 1.3
-            saw.glowWidth = 3.0
             bladeContainer.addChild(saw)
 
             let hub = SKShapeNode(circleOfRadius: 3.5)

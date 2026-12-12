@@ -20,63 +20,49 @@ final class PauseOverlayNode: SKNode {
     ) {
         let panelWidth = sceneSize.width - 32.0
         let panelHeight = min(560.0, sceneSize.height * 0.78)
-        self.panel = SKShapeNode(rectOf: CGSize(width: panelWidth, height: panelHeight), cornerRadius: 22)
+        self.panel = SKShapeNode(rectOf: CGSize(width: panelWidth, height: panelHeight), cornerRadius: 12)
         super.init()
         self.zPosition = 200
 
-        // Backdrop Dim
         let dim = SKShapeNode(rectOf: sceneSize)
         dim.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.5)
         dim.fillColor = SKColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.88)
         dim.strokeColor = .clear
         addChild(dim)
 
-        // Main Tactical Glass Panel
         panel.position = CGPoint(x: sceneSize.width * 0.5, y: sceneSize.height * 0.5)
-        panel.fillColor = GamePalette.cardSurface
-        panel.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.55)
-        panel.lineWidth = 1.8
-        panel.glowWidth = 2.0
+        panel.fillColor = GamePalette.panelElevated
+        panel.strokeColor = GamePalette.cyanElectric.withAlphaComponent(0.65)
+        panel.lineWidth = 1.6
         addChild(panel)
 
         let topY = panelHeight * 0.5
 
-        // Top Status Pill
-        let statusPill = SKShapeNode(rectOf: CGSize(width: 146, height: 22), cornerRadius: 11)
-        statusPill.position = CGPoint(x: 0, y: topY - 24)
-        statusPill.fillColor = GamePalette.solarGold.withAlphaComponent(0.16)
-        statusPill.strokeColor = GamePalette.solarGold.withAlphaComponent(0.75)
-        statusPill.lineWidth = 1.0
-        panel.addChild(statusPill)
+        let statusTag = SKLabelNode(fontNamed: "Menlo-Bold")
+        statusTag.text = "SYSTEM SUSPENDED // TACTICAL TELEMETRY"
+        statusTag.fontSize = 9.5
+        statusTag.fontColor = GamePalette.solarGold
+        statusTag.position = CGPoint(x: 0, y: topY - 26)
+        panel.addChild(statusTag)
 
-        let statusLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        statusLbl.text = "⏸ TACTICAL PAUSE"
-        statusLbl.fontSize = 9.5
-        statusLbl.fontColor = GamePalette.solarGold
-        statusLbl.verticalAlignmentMode = .center
-        statusLbl.position = statusPill.position
-        panel.addChild(statusLbl)
-
-        // Sector & Wave Title
         let title = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         title.text = stageTitle
-        title.fontSize = 18
+        title.fontSize = 18.5
         title.fontColor = .white
-        title.position = CGPoint(x: 0, y: topY - 54)
+        title.position = CGPoint(x: 0, y: topY - 52)
         panel.addChild(title)
 
-        let waveBadge = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        waveBadge.text = "CURRENT PROGRESS  •  \(waveText)"
-        waveBadge.fontSize = 11
+        let waveBadge = SKLabelNode(fontNamed: "Menlo-Bold")
+        waveBadge.text = "\(waveText)  •  3★ TARGET: ≥80% CORE INTEGRITY"
+        waveBadge.fontSize = 9.8
         waveBadge.fontColor = GamePalette.cyanElectric
-        waveBadge.position = CGPoint(x: 0, y: topY - 74)
+        waveBadge.position = CGPoint(x: 0, y: topY - 72)
         panel.addChild(waveBadge)
 
-        // 3-Column Telemetry Stat Cards (Parsing statsSummary components)
         let statParts = statsSummary.components(separatedBy: "  •  ")
         let cardGap: CGFloat = 8.0
         let statCardW = (panelWidth - 32.0 - cardGap * 2) / 3.0
-        let statY = topY - 114.0
+        let statY = topY - 112.0
 
         for idx in 0..<3 {
             let rawText = idx < statParts.count ? statParts[idx] : "-"
@@ -85,9 +71,9 @@ final class PauseOverlayNode: SKNode {
             let valueStr = pieces.count > 1 ? pieces[1] : rawText
 
             let centerX = (-panelWidth * 0.5 + 16.0) + statCardW * 0.5 + CGFloat(idx) * (statCardW + cardGap)
-            let statBox = SKShapeNode(rectOf: CGSize(width: statCardW, height: 46), cornerRadius: 10)
+            let statBox = SKShapeNode(rectOf: CGSize(width: statCardW, height: 46), cornerRadius: 8)
             statBox.position = CGPoint(x: centerX, y: statY)
-            statBox.fillColor = SKColor.black.withAlphaComponent(0.32)
+            statBox.fillColor = GamePalette.cardSurface
             statBox.strokeColor = GamePalette.ringMetal
             statBox.lineWidth = 1.1
             panel.addChild(statBox)
@@ -99,41 +85,39 @@ final class PauseOverlayNode: SKNode {
             valLbl.position = CGPoint(x: 0, y: 4)
             statBox.addChild(valLbl)
 
-            let keyLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            let keyLbl = SKLabelNode(fontNamed: "Menlo-Bold")
             keyLbl.text = labelStr
-            keyLbl.fontSize = 8.2
+            keyLbl.fontSize = 8.0
             keyLbl.fontColor = SKColor.lightGray
             keyLbl.position = CGPoint(x: 0, y: -13)
             statBox.addChild(keyLbl)
         }
 
-        // Divider Line
         let divider = SKShapeNode(rectOf: CGSize(width: panelWidth - 32.0, height: 1.0))
-        divider.position = CGPoint(x: 0, y: topY - 148)
+        divider.position = CGPoint(x: 0, y: topY - 146)
         divider.fillColor = GamePalette.ringMetal
         divider.strokeColor = .clear
         panel.addChild(divider)
 
-        // Active Upgrades Grid Section
         let totalStacks = acquiredUpgrades.reduce(0) { $0 + $1.count }
-        let listHeader = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        listHeader.text = "INSTALLED AUGMENTS (\(acquiredUpgrades.count) TYPES  •  \(totalStacks) STACKS)"
-        listHeader.fontSize = 10.2
+        let listHeader = SKLabelNode(fontNamed: "Menlo-Bold")
+        listHeader.text = "ACTIVE HARDWARE & MODS (\(acquiredUpgrades.count) TYPES • \(totalStacks) STACKS)"
+        listHeader.fontSize = 9.5
         listHeader.fontColor = .white
         listHeader.horizontalAlignmentMode = .left
-        listHeader.position = CGPoint(x: -panelWidth * 0.5 + 18, y: topY - 168)
+        listHeader.position = CGPoint(x: -panelWidth * 0.5 + 18, y: topY - 166)
         panel.addChild(listHeader)
 
         if acquiredUpgrades.isEmpty {
-            let emptyBox = SKShapeNode(rectOf: CGSize(width: panelWidth - 32.0, height: 64), cornerRadius: 12)
-            emptyBox.position = CGPoint(x: 0, y: topY - 214)
-            emptyBox.fillColor = SKColor.black.withAlphaComponent(0.24)
-            emptyBox.strokeColor = GamePalette.ringMetal.withAlphaComponent(0.6)
+            let emptyBox = SKShapeNode(rectOf: CGSize(width: panelWidth - 32.0, height: 64), cornerRadius: 8)
+            emptyBox.position = CGPoint(x: 0, y: topY - 212)
+            emptyBox.fillColor = GamePalette.cardSurface
+            emptyBox.strokeColor = GamePalette.ringMetal
             emptyBox.lineWidth = 1.0
             panel.addChild(emptyBox)
 
             let emptyLbl = SKLabelNode(fontNamed: "AvenirNext-Medium")
-            emptyLbl.text = "No augments installed yet. Defeat foes to level up!"
+            emptyLbl.text = "No modules installed yet. Defeat hostiles to level up!"
             emptyLbl.fontSize = 11
             emptyLbl.fontColor = .gray
             emptyLbl.verticalAlignmentMode = .center
@@ -149,68 +133,64 @@ final class PauseOverlayNode: SKNode {
                 let col = idx % 2
                 let row = idx / 2
                 let chipX = (-panelWidth * 0.5 + 16.0) + chipWidth * 0.5 + CGFloat(col) * (chipWidth + colGap)
-                let chipY = (topY - 196.0) - CGFloat(row) * (chipHeight + 7.0)
+                let chipY = (topY - 194.0) - CGFloat(row) * (chipHeight + 7.0)
+                let accent = entry.card.category.badgeColor
 
-                let chip = SKShapeNode(rectOf: CGSize(width: chipWidth, height: chipHeight), cornerRadius: 9)
+                let chip = SKShapeNode(rectOf: CGSize(width: chipWidth, height: chipHeight), cornerRadius: 7)
                 chip.position = CGPoint(x: chipX, y: chipY)
-                chip.fillColor = entry.card.rarity.color.withAlphaComponent(0.10)
-                chip.strokeColor = entry.card.rarity.color.withAlphaComponent(0.55)
+                chip.fillColor = GamePalette.cardSurface
+                chip.strokeColor = accent.withAlphaComponent(0.55)
                 chip.lineWidth = 1.1
                 panel.addChild(chip)
 
-                // Left Rarity Stripe
-                let stripe = SKShapeNode(rectOf: CGSize(width: 3.5, height: 22), cornerRadius: 1.75)
+                let stripe = SKShapeNode(rectOf: CGSize(width: 3.5, height: 24), cornerRadius: 1.5)
                 stripe.position = CGPoint(x: -chipWidth * 0.5 + 7, y: 0)
-                stripe.fillColor = entry.card.rarity.color
+                stripe.fillColor = accent
                 stripe.strokeColor = .clear
                 chip.addChild(stripe)
 
-                // Card Title
                 let nameLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
                 nameLbl.text = entry.card.title
-                nameLbl.fontSize = 9.6
+                nameLbl.fontSize = 9.8
                 nameLbl.fontColor = .white
                 nameLbl.horizontalAlignmentMode = .left
                 nameLbl.verticalAlignmentMode = .center
                 nameLbl.position = CGPoint(x: -chipWidth * 0.5 + 14, y: 5)
                 chip.addChild(nameLbl)
 
-                // Rarity Subtext
-                let rarLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-                rarLbl.text = entry.card.rarity.rawValue
-                rarLbl.fontSize = 7.6
-                rarLbl.fontColor = entry.card.rarity.color
-                rarLbl.horizontalAlignmentMode = .left
-                rarLbl.verticalAlignmentMode = .center
-                rarLbl.position = CGPoint(x: -chipWidth * 0.5 + 14, y: -8)
-                chip.addChild(rarLbl)
+                let catLbl = SKLabelNode(fontNamed: "Menlo-Bold")
+                catLbl.text = entry.card.category.rawValue
+                catLbl.fontSize = 7.4
+                catLbl.fontColor = accent
+                catLbl.horizontalAlignmentMode = .left
+                catLbl.verticalAlignmentMode = .center
+                catLbl.position = CGPoint(x: -chipWidth * 0.5 + 14, y: -8)
+                chip.addChild(catLbl)
 
-                // Stack Counter Badge (Right)
-                let badge = SKShapeNode(rectOf: CGSize(width: 24, height: 18), cornerRadius: 6)
+                let badge = SKShapeNode(rectOf: CGSize(width: 24, height: 18), cornerRadius: 4)
                 badge.position = CGPoint(x: chipWidth * 0.5 - 16, y: 0)
-                badge.fillColor = entry.card.rarity.color.withAlphaComponent(0.25)
+                badge.fillColor = accent.withAlphaComponent(0.22)
                 badge.strokeColor = .clear
                 chip.addChild(badge)
 
-                let countLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+                let countLbl = SKLabelNode(fontNamed: "Menlo-Bold")
                 countLbl.text = "x\(entry.count)"
-                countLbl.fontSize = 9.5
+                countLbl.fontSize = 9.0
                 countLbl.fontColor = .white
                 countLbl.verticalAlignmentMode = .center
                 badge.addChild(countLbl)
             }
 
             if acquiredUpgrades.count > 8 {
-                let moreLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
-                moreLbl.text = "+ \(acquiredUpgrades.count - 8) MORE AUGMENTS ACTIVE"
+                let moreLbl = SKLabelNode(fontNamed: "Menlo-Bold")
+                moreLbl.text = "+ \(acquiredUpgrades.count - 8) MORE MODULES ACTIVE"
                 moreLbl.fontSize = 9.5
                 moreLbl.fontColor = GamePalette.solarGold
-                moreLbl.position = CGPoint(x: 0, y: topY - 368)
+                moreLbl.position = CGPoint(x: 0, y: topY - 366)
                 panel.addChild(moreLbl)
             }
         }
 
-        // Bottom Compact Action Dock
         let bottomY = -panelHeight * 0.5
         let fullBtnWidth = panelWidth - 32.0
 
@@ -247,8 +227,7 @@ final class PauseOverlayNode: SKNode {
         menuButton.position.x = halfBtnWidth * 0.5 + 5.0
         panel.addChild(menuButton)
 
-        // Subtle Pop-In Entrance Animation
-        panel.setScale(0.92)
+        panel.setScale(0.94)
         panel.alpha = 0.0
         panel.run(SKAction.group([
             SKAction.scale(to: 1.0, duration: 0.16),
@@ -268,12 +247,11 @@ final class PauseOverlayNode: SKNode {
         y: CGFloat,
         isPrimary: Bool
     ) -> SKShapeNode {
-        let btn = SKShapeNode(rectOf: CGSize(width: width, height: height), cornerRadius: height * 0.5)
+        let btn = SKShapeNode(rectOf: CGSize(width: width, height: height), cornerRadius: 9)
         btn.position = CGPoint(x: 0, y: y)
-        btn.fillColor = color.withAlphaComponent(isPrimary ? 0.26 : 0.15)
+        btn.fillColor = color.withAlphaComponent(isPrimary ? 0.24 : 0.14)
         btn.strokeColor = color
-        btn.lineWidth = isPrimary ? 2.0 : 1.4
-        if isPrimary { btn.glowWidth = 2.0 }
+        btn.lineWidth = isPrimary ? 1.8 : 1.3
 
         let lbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         lbl.text = title
